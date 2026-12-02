@@ -61,6 +61,15 @@ void main() {
     test('프리릴리스 식별자를 숫자 순서와 이름 순서로 비교한다', () {
       expect(service.isVersionGreater('1.0.2-beta', '1.0.2-alpha'), isTrue);
       expect(service.isVersionGreater('1.0.2-rc.10', '1.0.2-rc.2'), isTrue);
+      expect(service.isVersionGreater('1.0.2-alpha', '1.0.2-1'), isTrue);
+      expect(service.isVersionGreater('1.0.2-1', '1.0.2-alpha'), isFalse);
+      expect(service.isVersionGreater('1.0.2-rc.1.1', '1.0.2-rc.1'), isTrue);
+      expect(service.isVersionGreater('1.0.2-rc.1', '1.0.2-rc.1.1'), isFalse);
+    });
+
+    test('유효하지 않은 버전 문자열은 false를 반환한다', () {
+      expect(service.isVersionGreater('invalid', '1.0.0'), isFalse);
+      expect(service.isVersionGreater('1.0.0', 'invalid'), isFalse);
     });
 
     test('빌드 메타데이터는 버전 우선순위를 바꾸지 않는다', () {

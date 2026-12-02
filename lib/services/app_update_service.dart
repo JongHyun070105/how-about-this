@@ -10,6 +10,10 @@ class AppUpdateService {
   static const String _updateUrl =
       'https://gist.githubusercontent.com/JongHyun070105/ba8200acae9b3375efe284ce43b0e519/raw/latest_version.json';
   static const Duration _httpTimeout = Duration(seconds: 5);
+  static final RegExp _versionPattern = RegExp(
+    r'^[vV]?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$',
+  );
+  static final RegExp _numericIdentifier = RegExp(r'^\d+$');
 
   final http.Client _client;
 
@@ -80,11 +84,8 @@ class AppUpdateService {
   /// SemVer 우선순위에 따라 두 버전을 비교합니다.
   /// version1이 version2보다 높으면 true를 반환합니다.
   bool isVersionGreater(String version1, String version2) {
-    final versionPattern = RegExp(
-      r'^[vV]?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$',
-    );
-    final first = versionPattern.firstMatch(version1.trim());
-    final second = versionPattern.firstMatch(version2.trim());
+    final first = _versionPattern.firstMatch(version1.trim());
+    final second = _versionPattern.firstMatch(version2.trim());
     if (first == null || second == null) return false;
 
     final firstCore = first
@@ -115,12 +116,11 @@ class AppUpdateService {
     final sharedLength = firstPreRelease.length < secondPreRelease.length
         ? firstPreRelease.length
         : secondPreRelease.length;
-    final numericIdentifier = RegExp(r'^\d+$');
     for (var i = 0; i < sharedLength; i++) {
       final firstIdentifier = firstPreRelease[i];
       final secondIdentifier = secondPreRelease[i];
-      final firstIsNumeric = numericIdentifier.hasMatch(firstIdentifier);
-      final secondIsNumeric = numericIdentifier.hasMatch(secondIdentifier);
+      final firstIsNumeric = _numericIdentifier.hasMatch(firstIdentifier);
+      final secondIsNumeric = _numericIdentifier.hasMatch(secondIdentifier);
 
       if (firstIsNumeric && secondIsNumeric) {
         final comparison = BigInt.parse(

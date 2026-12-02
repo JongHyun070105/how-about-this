@@ -302,8 +302,9 @@ class ApiProxyService {
     File file,
   ) async {
     final path = file.path;
-    final cached = _imageMemoryCache[path];
+    final cached = _imageMemoryCache.remove(path);
     if (cached != null) {
+      _imageMemoryCache[path] = cached;
       LoggerService.d(
         'Serving base64 image encoding from memory cache for path: $path',
       );

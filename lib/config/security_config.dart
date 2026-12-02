@@ -76,12 +76,20 @@ class SecurityConfig {
   // API 키는 Cloudflare Workers 서버에서만 관리됩니다.
 
   // Logging & Error Handling (as before)
+  static final RegExp _apiKeyHiddenRegex = RegExp(
+    AppConstants.apiKeyHiddenPattern,
+  );
+  static final RegExp _tokenHiddenRegex = RegExp(
+    AppConstants.tokenHiddenPattern,
+  );
+  static final RegExp _pathHiddenRegex = RegExp(AppConstants.pathHiddenPattern);
+
   static bool get shouldLogDetailed => EnvironmentConfig.enableVerboseLogging;
   static String sanitizeErrorMessage(String error) {
     return error
-        .replaceAll(RegExp(AppConstants.apiKeyHiddenPattern), 'API_KEY_HIDDEN')
-        .replaceAll(RegExp(AppConstants.tokenHiddenPattern), 'TOKEN_HIDDEN')
-        .replaceAll(RegExp(AppConstants.pathHiddenPattern), 'PATH_HIDDEN/');
+        .replaceAll(_apiKeyHiddenRegex, 'API_KEY_HIDDEN')
+        .replaceAll(_tokenHiddenRegex, 'TOKEN_HIDDEN')
+        .replaceAll(_pathHiddenRegex, 'PATH_HIDDEN/');
   }
 
   // App Integrity & Security Checks (as before)
