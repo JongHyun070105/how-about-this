@@ -90,6 +90,11 @@ export function isVersionAtLeast(version, minimum) {
 }
 
 const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+export function isTimeoutError(error) {
+  return error?.name === "TimeoutError" || error?.name === "AbortError";
+}
 // One key per isolate: bounded retention, including when a deployment rotates secrets.
 // Cache the in-flight import as well so concurrent requests share the same work.
 let signingKeySecret;
@@ -129,11 +134,10 @@ function base64urlDecode(str) {
   while (str.length % 4) str += "=";
   const binary = atob(str);
   const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
+  return decoder.decode(bytes);
 }
 
 export async function sha256Hash(text) {
-  const encoder = new TextEncoder();
   const data = encoder.encode(text);
   const hash = await crypto.subtle.digest("SHA-256", data);
   return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");

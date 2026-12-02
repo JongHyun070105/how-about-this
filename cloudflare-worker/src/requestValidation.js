@@ -12,6 +12,8 @@ const MAX_TOP_FOODS = 20;
 const MAX_LABEL_CHARS = 80;
 const MAX_COUNT = 100_000;
 
+const decoder = new TextDecoder();
+
 export class RequestValidationError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -76,7 +78,7 @@ export async function readJsonWithLimit(request, maxBytes) {
     body.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  const text = new TextDecoder().decode(body);
+  const text = decoder.decode(body);
 
   try {
     return JSON.parse(text);

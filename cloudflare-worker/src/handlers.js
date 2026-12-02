@@ -1,4 +1,4 @@
-import { CORS_HEADERS, jsonResponse, generateJWT, verifyJWT, sha256Hash, generateUUID, isVersionAtLeast } from "./utils.js";
+import { CORS_HEADERS, jsonResponse, generateJWT, verifyJWT, sha256Hash, generateUUID, isVersionAtLeast, isTimeoutError } from "./utils.js";
 import {
   MAX_FOOD_INSIGHT_REQUEST_BYTES,
   MAX_AUTH_REQUEST_BYTES,
@@ -13,6 +13,7 @@ import { assessAppCheckRequest } from "./appCheck.js";
 const JWT_EXPIRES_IN = 3600;
 const REFRESH_TOKEN_EXPIRES_IN = 7 * 24 * 3600;
 const UNVERIFIED_REFRESH_TOKEN_EXPIRES_IN = 24 * 3600;
+const UPSTREAM_FETCH_TIMEOUT_MS = 10_000;
 const KAKAO_CATEGORY_CODES = new Set([
   "MT1", "CS2", "PS3", "SC4", "AC5", "PK6", "OL7", "SW8",
   "BK9", "CT1", "AG2", "PO3", "AT4", "AD5", "FD6", "CE7",
@@ -158,6 +159,7 @@ export async function handleKakaoLocalProxy(request, env, ctx) {
     const response = await fetch(`${kakaoUrl}?${kakaoParams}`, {
       method: "GET",
       headers: { Authorization: `KakaoAK ${apiKey}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(UPSTREAM_FETCH_TIMEOUT_MS),
     });
     if (!response.ok) {
       return jsonResponse({ error: "Kakao API error", status: response.status }, response.status, CORS_HEADERS);
@@ -167,6 +169,9 @@ export async function handleKakaoLocalProxy(request, env, ctx) {
     ctx.waitUntil(cache.put(cacheRequest, responseToCache));
     return jsonResponse({ ...data, cached: false }, 200, CORS_HEADERS);
   } catch (error) {
+    if (isTimeoutError(error)) {
+      return jsonResponse({ error: "Upstream timeout", message: "Kakao API timed out" }, 504, CORS_HEADERS);
+    }
     return jsonResponse({ error: "Internal Server Error", message: "An unexpected error occurred" }, 500, CORS_HEADERS);
   }
 }
@@ -212,7 +217,9 @@ export async function handleWeatherProxy(request, env, ctx) {
       lat: String(numLat), lon: String(numLon), appid: apiKey, units: "metric", lang: "kr",
     });
     const weatherUrl = `https://api.openweathermap.org/data/2.5/weather?${weatherParams}`;
-    const response = await fetch(weatherUrl);
+    const response = await fetch(weatherUrl, {
+      signal: AbortSignal.timeout(UPSTREAM_FETCH_TIMEOUT_MS),
+    });
     if (!response.ok) {
       return jsonResponse({ error: "Weather API error" }, response.status, CORS_HEADERS);
     }
@@ -221,6 +228,9 @@ export async function handleWeatherProxy(request, env, ctx) {
     ctx.waitUntil(cache.put(cacheRequest, responseToCache));
     return jsonResponse({ ...data, cached: false }, 200, CORS_HEADERS);
   } catch (error) {
+    if (isTimeoutError(error)) {
+      return jsonResponse({ error: "Upstream timeout", message: "Weather API timed out" }, 504, CORS_HEADERS);
+    }
     return jsonResponse({ error: "Internal Server Error", message: "An unexpected error occurred" }, 500, CORS_HEADERS);
   }
 }
@@ -257,6 +267,9 @@ export async function handleFoodInsight(request, env, ctx) {
     user = await verifyJWT(token, env.JWT_SECRET, { expectedType: "access" });
   } catch (error) {
     return jsonResponse({ error: error.message === "Token expired" ? "Token expired" : "Invalid token", message: error.message === "Token expired" ? "Please refresh your token" : undefined }, 401, CORS_HEADERS);
+  }
+  if (!user.deviceHash) {
+    return jsonResponse({ error: "Invalid token payload", message: "Token missing required information" }, 401, CORS_HEADERS);
   }
   try {
     const body = await readJsonWithLimit(request, MAX_FOOD_INSIGHT_REQUEST_BYTES);

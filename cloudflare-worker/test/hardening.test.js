@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { GeminiProxyV2 } from "../src/GeminiProxyV2.js";
 import { RateLimiter } from "../src/RateLimiter.js";
 import { generateJWT, verifyJWT } from "../src/utils.js";
-import { handleKakaoLocalProxy, handleWeatherProxy } from "../src/handlers.js";
+import { handleFoodInsight, handleKakaoLocalProxy, handleWeatherProxy } from "../src/handlers.js";
 
 const SECRET = "hardening-test-secret-not-a-credential";
 const limitRequest = () => new Request("https://limiter.test/", {
@@ -167,4 +168,65 @@ test("Kakao canonicalizes numeric aliases while preserving valid category and qu
   assert.equal(cacheUrl.searchParams.get("r"), "1000");
   assert.equal(cacheUrl.searchParams.get("p"), "1");
   assert.equal(cacheUrl.searchParams.get("c"), "FD6");
+});
+
+test("food insight rejects access tokens without deviceHash to isolate cache keys", async () => {
+  const token = await generateJWT({ type: "access", deviceId: "one" }, SECRET, 60);
+  const response = await handleFoodInsight(new Request("https://worker.test/api/food-insight", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ categoryFrequency: {}, topFoods: [] }),
+  }), { JWT_SECRET: SECRET }, { waitUntil: () => {} });
+
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, "Invalid token payload");
+});
+
+test("upstream proxy requests attach AbortSignal and map timeouts to 504", async (t) => {
+  const token = await generateJWT({ type: "access", deviceId: "one", deviceHash: "hash-1" }, SECRET, 60);
+  const originalCaches = Object.getOwnPropertyDescriptor(globalThis, "caches");
+  t.after(() => {
+    if (originalCaches) Object.defineProperty(globalThis, "caches", originalCaches);
+    else delete globalThis.caches;
+  });
+  globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
+
+  let seenSignals = 0;
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    if (options?.signal instanceof AbortSignal) seenSignals += 1;
+    throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+  });
+
+  const kakaoRes = await handleKakaoLocalProxy(
+    new Request("https://worker.test/api/kakao-local?query=pizza&x=127&y=37", {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    { JWT_SECRET: SECRET, KAKAO_API_KEY: "test-key" },
+    { waitUntil: () => {} },
+  );
+  assert.equal(kakaoRes.status, 504);
+
+  const weatherRes = await handleWeatherProxy(
+    new Request("https://worker.test/weather?lat=37.5&lon=127.0", {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    { JWT_SECRET: SECRET, OPEN_WEATHER_MAP_API_KEY: "test-key" },
+    { waitUntil: () => {} },
+  );
+  assert.equal(weatherRes.status, 504);
+
+  const geminiProxy = new GeminiProxyV2({}, { GEMINI_API_KEY: "test-key" });
+  const geminiRes = await geminiProxy.fetch(new Request("https://worker.test/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      endpoint: "generateContent",
+      requestBody: { contents: [{ parts: [{ text: "hello" }] }] },
+    }),
+  }));
+  assert.equal(geminiRes.status, 504);
+  assert.equal(seenSignals, 3);
 });
