@@ -336,15 +336,21 @@ class AuthService {
   /// 앱 시작시 캐시된 토큰 로드
   static Future<void> initialize() async {
     try {
-      _cachedAccessToken = await _secureStorage.read(key: _tokenKey);
-      _cachedRefreshToken = await _secureStorage.read(key: _refreshTokenKey);
+      final results = await Future.wait([
+        _secureStorage.read(key: _tokenKey),
+        _secureStorage.read(key: _refreshTokenKey),
+        _secureStorage.read(key: _tokenExpiryKey),
+        _secureStorage.read(key: _deviceIdKey),
+      ]);
+      _cachedAccessToken = results[0];
+      _cachedRefreshToken = results[1];
 
-      final expiryString = await _secureStorage.read(key: _tokenExpiryKey);
+      final expiryString = results[2];
       if (expiryString != null) {
-        _tokenExpiry = DateTime.parse(expiryString);
+        _tokenExpiry = DateTime.tryParse(expiryString);
       }
 
-      _deviceId = await _secureStorage.read(key: _deviceIdKey);
+      _deviceId = results[3];
 
       _debugLog('AuthService initialized (Secure Storage)');
     } catch (e, stack) {

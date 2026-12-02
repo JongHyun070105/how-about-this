@@ -1,5 +1,8 @@
 const APP_CHECK_JWKS_URL = "https://firebaseappcheck.googleapis.com/v1/jwks";
 const DEFAULT_JWKS_TTL_MS = 6 * 60 * 60 * 1000;
+const JWKS_FETCH_TIMEOUT_MS = 10_000;
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
 
 let cachedJwks;
 let cachedJwksExpiresAt = 0;
@@ -15,7 +18,7 @@ function decodeBase64Url(value) {
 
 function decodeJsonPart(value) {
   try {
-    return JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
+    return JSON.parse(decoder.decode(decodeBase64Url(value)));
   } catch {
     throw new Error("Invalid App Check token");
   }
@@ -35,6 +38,7 @@ async function loadJwks(fetcher) {
 
   const response = await fetcher(APP_CHECK_JWKS_URL, {
     headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(JWKS_FETCH_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error("App Check keys unavailable");
   const jwks = await response.json();
@@ -80,7 +84,7 @@ export async function verifyFirebaseAppCheckToken(token, env, fetcher = globalTh
     "RSASSA-PKCS1-v1_5",
     publicKey,
     decodeBase64Url(encodedSignature),
-    new TextEncoder().encode(`${encodedHeader}.${encodedPayload}`),
+    encoder.encode(`${encodedHeader}.${encodedPayload}`),
   );
   if (!validSignature) throw new Error("Invalid App Check signature");
 

@@ -1,10 +1,12 @@
-import { CORS_HEADERS, jsonResponse } from "./utils.js";
+import { CORS_HEADERS, isTimeoutError, jsonResponse } from "./utils.js";
 import {
   MAX_GEMINI_REQUEST_BYTES,
   RequestValidationError,
   normalizeGeminiRequest,
   readJsonWithLimit,
 } from "./requestValidation.js";
+
+const GEMINI_FETCH_TIMEOUT_MS = 30_000;
 
 export class GeminiProxyV2 {
   constructor(state, env) {
@@ -33,6 +35,7 @@ export class GeminiProxyV2 {
           "x-goog-api-key": apiKey,
         },
         body: JSON.stringify(requestBody),
+        signal: AbortSignal.timeout(GEMINI_FETCH_TIMEOUT_MS),
       });
 
       if (!response.ok) {
@@ -45,6 +48,9 @@ export class GeminiProxyV2 {
     } catch (error) {
       if (error instanceof RequestValidationError) {
         return jsonResponse({ error: error.message }, error.status, CORS_HEADERS);
+      }
+      if (isTimeoutError(error)) {
+        return jsonResponse({ error: "Gemini API timeout" }, 504, CORS_HEADERS);
       }
       console.error("Durable Object error:", error);
       return jsonResponse({ error: "Internal server error" }, 500, CORS_HEADERS);

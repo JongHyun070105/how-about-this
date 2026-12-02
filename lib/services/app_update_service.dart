@@ -10,6 +10,10 @@ class AppUpdateService {
   static const String _updateUrl =
       'https://gist.githubusercontent.com/JongHyun070105/ba8200acae9b3375efe284ce43b0e519/raw/latest_version.json';
   static const Duration _httpTimeout = Duration(seconds: 5);
+  static final RegExp _versionPattern = RegExp(
+    r'^[vV]?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$',
+  );
+  static final RegExp _numericIdentifier = RegExp(r'^\d+$');
 
   final http.Client _client;
 
@@ -77,38 +81,61 @@ class AppUpdateService {
     return null;
   }
 
-  /// 두 버전 문자열을 비교합니다 (예: "1.0.2-beta" > "1.0.1").
-  /// version1이 version2보다 크면 true를 반환합니다.
+  /// SemVer 우선순위에 따라 두 버전을 비교합니다.
+  /// version1이 version2보다 높으면 true를 반환합니다.
   bool isVersionGreater(String version1, String version2) {
-    int safeParsePart(String part) {
-      final cleanDigits = part.replaceAll(RegExp(r'[^0-9]'), '');
-      return int.tryParse(cleanDigits) ?? 0;
-    }
+    final first = _versionPattern.firstMatch(version1.trim());
+    final second = _versionPattern.firstMatch(version2.trim());
+    if (first == null || second == null) return false;
 
-    final v1 = version1
-        .replaceAll('+', '.')
-        .replaceAll('-', '.')
+    final firstCore = first
+        .group(1)!
         .split('.')
-        .map(safeParsePart)
+        .map((part) => BigInt.parse(part))
         .toList();
-    final v2 = version2
-        .replaceAll('+', '.')
-        .replaceAll('-', '.')
+    final secondCore = second
+        .group(1)!
         .split('.')
-        .map(safeParsePart)
+        .map((part) => BigInt.parse(part))
         .toList();
 
-    final len = v1.length > v2.length ? v1.length : v2.length;
-
-    for (int i = 0; i < len; i++) {
-      final part1 = i < v1.length ? v1[i] : 0;
-      final part2 = i < v2.length ? v2[i] : 0;
-
-      if (part1 > part2) return true;
-      if (part1 < part2) return false;
+    final coreLength = firstCore.length > secondCore.length
+        ? firstCore.length
+        : secondCore.length;
+    for (var i = 0; i < coreLength; i++) {
+      final firstPart = i < firstCore.length ? firstCore[i] : BigInt.zero;
+      final secondPart = i < secondCore.length ? secondCore[i] : BigInt.zero;
+      if (firstPart != secondPart) return firstPart > secondPart;
     }
 
-    return false; // 버전이 동일함
+    final firstPreRelease = first.group(2)?.split('.');
+    final secondPreRelease = second.group(2)?.split('.');
+    if (firstPreRelease == null) return secondPreRelease != null;
+    if (secondPreRelease == null) return false;
+
+    final sharedLength = firstPreRelease.length < secondPreRelease.length
+        ? firstPreRelease.length
+        : secondPreRelease.length;
+    for (var i = 0; i < sharedLength; i++) {
+      final firstIdentifier = firstPreRelease[i];
+      final secondIdentifier = secondPreRelease[i];
+      final firstIsNumeric = _numericIdentifier.hasMatch(firstIdentifier);
+      final secondIsNumeric = _numericIdentifier.hasMatch(secondIdentifier);
+
+      if (firstIsNumeric && secondIsNumeric) {
+        final comparison = BigInt.parse(
+          firstIdentifier,
+        ).compareTo(BigInt.parse(secondIdentifier));
+        if (comparison != 0) return comparison > 0;
+      } else if (firstIsNumeric != secondIsNumeric) {
+        return !firstIsNumeric;
+      } else {
+        final comparison = firstIdentifier.compareTo(secondIdentifier);
+        if (comparison != 0) return comparison > 0;
+      }
+    }
+
+    return firstPreRelease.length > secondPreRelease.length;
   }
 
   /// Android 플랫폼에서 인앱 업데이트를 확인하고, 가능하다면 다운로드를 시작(Flexible)합니다.

@@ -50,6 +50,8 @@ class KakaoApiService {
       final cachedResult = searchCache[cacheKey];
 
       if (cachedResult != null && !cachedResult.isExpired) {
+        searchCache.remove(cacheKey);
+        searchCache[cacheKey] = cachedResult;
         LoggerService.d('Serving restaurant search from cache: $cacheKey');
         return cachedResult.response;
       }
@@ -114,8 +116,11 @@ class KakaoApiService {
 
         final searchResponse = KakaoSearchResponse.fromJson(response.data);
 
-        // 캐시 저장 (메모리 누수 방지를 위한 용량 상한 관리)
+        // 캐시 저장 (만료 항목 우선 정리 후 LRU 방식 용량 상한 관리)
         const int maxCacheEntries = 50;
+        if (searchCache.length >= maxCacheEntries) {
+          searchCache.removeWhere((_, entry) => entry.isExpired);
+        }
         if (searchCache.length >= maxCacheEntries) {
           searchCache.remove(searchCache.keys.first);
         }
