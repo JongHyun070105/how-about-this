@@ -18,7 +18,11 @@ part 'dependency_injection.g.dart';
 // ── 데이터 소스 ──
 
 @riverpod
-http.Client httpClient(Ref ref) => http.Client();
+http.Client httpClient(Ref ref) {
+  final client = http.Client();
+  ref.onDispose(client.close);
+  return client;
+}
 
 @riverpod
 ApiProxyService apiProxyService(Ref ref) {

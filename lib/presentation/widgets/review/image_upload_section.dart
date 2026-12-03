@@ -14,8 +14,7 @@ class ImageUploadSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final reviewState = ref.watch(reviewProvider);
-    final image = reviewState.image;
+    final image = ref.watch(reviewProvider.select((s) => s.image));
     final isPicking = ref.watch(isPickingImageProvider);
 
     return Semantics(
@@ -88,59 +87,68 @@ class ImageUploadSection extends ConsumerWidget {
       );
     }
 
-    if (imageFile == null || !imageFile.existsSync()) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16.0),
-              decoration: BoxDecoration(
-                color: Theme.of(context).hoverColor,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.add_photo_alternate_outlined,
-                size: 48.0,
-                color: Theme.of(context).disabledColor,
-              ),
-            ),
-            const SizedBox(height: 16.0),
-            Text(
-              '이미지 업로드',
-              style: TextStyle(
-                fontSize: 16.0,
-                fontFamily: 'SCDream',
-                color: Theme.of(context).textTheme.bodyMedium?.color,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 4.0),
-            Text(
-              '탭하여 사진 선택',
-              style: TextStyle(
-                fontSize: 12.0,
-                fontFamily: 'SCDream',
-                color: Theme.of(context).disabledColor,
-              ),
-            ),
-          ],
-        ),
-      );
+    if (imageFile == null) {
+      return _buildEmptyPlaceholder(context);
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12.0),
-        image: DecorationImage(image: FileImage(imageFile), fit: BoxFit.cover),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12.0),
+      child: Image.file(
+        imageFile,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, _, _) => _buildEmptyPlaceholder(context),
+      ),
+    );
+  }
+
+  Widget _buildEmptyPlaceholder(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16.0),
+            decoration: BoxDecoration(
+              color: Theme.of(context).hoverColor,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.add_photo_alternate_outlined,
+              size: 48.0,
+              color: Theme.of(context).disabledColor,
+            ),
+          ),
+          const SizedBox(height: 16.0),
+          Text(
+            '이미지 업로드',
+            style: TextStyle(
+              fontSize: 16.0,
+              fontFamily: 'SCDream',
+              color: Theme.of(context).textTheme.bodyMedium?.color,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 4.0),
+          Text(
+            '탭하여 사진 선택',
+            style: TextStyle(
+              fontSize: 12.0,
+              fontFamily: 'SCDream',
+              color: Theme.of(context).disabledColor,
+            ),
+          ),
+        ],
       ),
     );
   }
 
   void _pickImage(WidgetRef ref, BuildContext context) async {
-    if (ref.read(isPickingImageProvider)) return;
+    final pickingNotifier = ref.read(isPickingImageProvider.notifier);
+    if (pickingNotifier.state) return;
 
-    ref.read(isPickingImageProvider.notifier).state = true;
+    pickingNotifier.state = true;
     try {
       final picker = ImagePicker();
 
@@ -155,7 +163,6 @@ class ImageUploadSection extends ConsumerWidget {
       // 권한 거부 처리: picked가 null이면 사용자가 취소했거나 권한이 없음
       if (picked == null) {
         // 사용자가 직접 취소한 경우는 조용히 리턴
-        ref.read(isPickingImageProvider.notifier).state = false;
         return;
       }
 
@@ -186,6 +193,7 @@ class ImageUploadSection extends ConsumerWidget {
       // 약간의 지연을 추가하여 사용자 경험 개선
       await Future.delayed(UiConstants.mediumAnimation);
 
+      if (!context.mounted) return;
       ref.read(reviewProvider.notifier).setImage(imageFile);
     } catch (e) {
       if (!context.mounted) return;
@@ -202,7 +210,9 @@ class ImageUploadSection extends ConsumerWidget {
         isError: true,
       );
     } finally {
-      ref.read(isPickingImageProvider.notifier).state = false;
+      if (pickingNotifier.mounted) {
+        pickingNotifier.state = false;
+      }
     }
   }
 }

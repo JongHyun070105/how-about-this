@@ -15,11 +15,12 @@ class AdState {
 
   AdState copyWith({
     RewardedAd? rewardedAd,
+    bool clearRewardedAd = false,
     bool? isAdLoaded,
     bool? isAdShowing,
   }) {
     return AdState(
-      rewardedAd: rewardedAd, // null 검사 없음, null 설정 허용
+      rewardedAd: clearRewardedAd ? null : (rewardedAd ?? this.rewardedAd),
       isAdLoaded: isAdLoaded ?? this.isAdLoaded,
       isAdShowing: isAdShowing ?? this.isAdShowing,
     );
@@ -40,7 +41,7 @@ class AdService extends StateNotifier<AdState> {
   }
 
   Future<void> loadAd() async {
-    if (state.isAdLoaded || state.isAdShowing) return;
+    if (!mounted || state.isAdLoaded || state.isAdShowing) return;
 
     LoggerService.d('광고 로딩 시작... (시도: ${_retryCount + 1})');
 
@@ -49,6 +50,10 @@ class AdService extends StateNotifier<AdState> {
       request: const AdRequest(),
       rewardedAdLoadCallback: RewardedAdLoadCallback(
         onAdLoaded: (ad) {
+          if (!mounted) {
+            ad.dispose();
+            return;
+          }
           LoggerService.i('광고 로딩 성공');
           _retryCount = 0; // 성공 시 재시도 카운트 초기화
           _retryTimer?.cancel();
@@ -56,12 +61,21 @@ class AdService extends StateNotifier<AdState> {
           state = state.copyWith(rewardedAd: ad, isAdLoaded: true);
         },
         onAdFailedToLoad: (error) {
+          if (!mounted) return;
           LoggerService.e('광고 로딩 실패: $error');
-          state = state.copyWith(rewardedAd: null, isAdLoaded: false);
+          state = state.copyWith(clearRewardedAd: true, isAdLoaded: false);
           _scheduleRetry();
         },
       ),
     );
+  }
+
+  void _completeAd(bool result) {
+    final completer = _adCompleter;
+    _adCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(result);
+    }
   }
 
   void _scheduleRetry() {
@@ -83,42 +97,50 @@ class AdService extends StateNotifier<AdState> {
   void _configureAdCallbacks(RewardedAd ad) {
     ad.fullScreenContentCallback = FullScreenContentCallback(
       onAdShowedFullScreenContent: (ad) {
+        if (!mounted) return;
         LoggerService.d('광고 표시 시작');
         state = state.copyWith(isAdShowing: true);
       },
       onAdDismissedFullScreenContent: (ad) {
         LoggerService.d('광고 닫힘 - 보상 상태: $_rewardReceived');
         ad.dispose();
-        state = state.copyWith(
-          rewardedAd: null,
-          isAdLoaded: false,
-          isAdShowing: false,
-        );
+        if (mounted) {
+          state = state.copyWith(
+            clearRewardedAd: true,
+            isAdLoaded: false,
+            isAdShowing: false,
+          );
+        }
 
         // 보상 수령 여부에 따라 결과 전달
-        _adCompleter?.complete(_rewardReceived);
-        _adCompleter = null;
+        final rewardReceived = _rewardReceived;
         _rewardReceived = false; // 상태 초기화
+        _completeAd(rewardReceived);
 
         // 다음 광고 미리 로드
-        loadAd();
+        if (mounted) {
+          loadAd();
+        }
       },
       onAdFailedToShowFullScreenContent: (ad, error) {
         LoggerService.e('광고 표시 실패: $error');
         ad.dispose();
-        state = state.copyWith(
-          rewardedAd: null,
-          isAdLoaded: false,
-          isAdShowing: false,
-        );
+        if (mounted) {
+          state = state.copyWith(
+            clearRewardedAd: true,
+            isAdLoaded: false,
+            isAdShowing: false,
+          );
+        }
 
         // 실패했음을 알림
-        _adCompleter?.complete(false);
-        _adCompleter = null;
         _rewardReceived = false; // 상태 초기화
+        _completeAd(false);
 
         // 다음 광고 미리 로드
-        loadAd();
+        if (mounted) {
+          loadAd();
+        }
       },
     );
   }
@@ -214,9 +236,8 @@ class AdService extends StateNotifier<AdState> {
       return success;
     } catch (e) {
       LoggerService.e('광고 표시 중 오류: $e');
-      _adCompleter?.complete(false);
-      _adCompleter = null;
       _rewardReceived = false;
+      _completeAd(false);
       return false;
     }
   }
@@ -224,9 +245,8 @@ class AdService extends StateNotifier<AdState> {
   @override
   void dispose() {
     _retryTimer?.cancel();
-    _adCompleter?.complete(false);
-    _adCompleter = null;
     _rewardReceived = false;
+    _completeAd(false);
     state.rewardedAd?.dispose();
     super.dispose();
   }

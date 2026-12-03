@@ -15,9 +15,11 @@ class AppUpdateService {
   );
   static final RegExp _numericIdentifier = RegExp(r'^\d+$');
 
+  static final http.Client _defaultClient = http.Client();
+
   final http.Client _client;
 
-  AppUpdateService({http.Client? client}) : _client = client ?? http.Client();
+  AppUpdateService({http.Client? client}) : _client = client ?? _defaultClient;
 
   static String? _mockCurrentVersion;
   static bool? _mockIsAndroid;
