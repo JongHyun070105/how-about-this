@@ -40,6 +40,9 @@ class _BannerAdWidgetState extends State<BannerAdWidget> {
         onAdFailedToLoad: (ad, error) {
           LoggerService.e('BannerAd failed to load: $error');
           ad.dispose();
+          if (identical(_bannerAd, ad)) {
+            _bannerAd = null;
+          }
           if (mounted) {
             setState(() {
               _isLoaded = false;
