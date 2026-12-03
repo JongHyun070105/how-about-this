@@ -19,6 +19,7 @@ part 'dependency_injection.g.dart';
 
 @riverpod
 http.Client httpClient(Ref ref) {
+  ref.keepAlive();
   final client = http.Client();
   ref.onDispose(client.close);
   return client;

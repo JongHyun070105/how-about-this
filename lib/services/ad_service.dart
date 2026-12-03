@@ -1,9 +1,17 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:review_ai/core/utils/logger_service.dart';
 
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:review_ai/config/security_config.dart';
+
+typedef RewardedAdLoader =
+    Future<void> Function({
+      required String adUnitId,
+      required AdRequest request,
+      required RewardedAdLoadCallback rewardedAdLoadCallback,
+    });
 
 // 1. 광고 서비스 상태 정의
 class AdState {
@@ -36,8 +44,16 @@ class AdService extends StateNotifier<AdState> {
   static const int _maxRetries = 3;
   Timer? _retryTimer;
 
-  AdService() : super(AdState()) {
-    loadAd();
+  final RewardedAdLoader _loadRewardedAd;
+
+  AdService({
+    @visibleForTesting RewardedAdLoader? adLoader,
+    @visibleForTesting bool autoLoad = true,
+  }) : _loadRewardedAd = adLoader ?? RewardedAd.load,
+       super(AdState()) {
+    if (autoLoad) {
+      loadAd();
+    }
   }
 
   Future<void> loadAd() async {
@@ -45,7 +61,7 @@ class AdService extends StateNotifier<AdState> {
 
     LoggerService.d('광고 로딩 시작... (시도: ${_retryCount + 1})');
 
-    await RewardedAd.load(
+    await _loadRewardedAd(
       adUnitId: SecurityConfig.rewardedAdUnitId,
       request: const AdRequest(),
       rewardedAdLoadCallback: RewardedAdLoadCallback(
@@ -218,7 +234,8 @@ class AdService extends StateNotifier<AdState> {
       _rewardReceived = false;
 
       // Completer를 사용해서 광고가 완전히 끝날 때까지 기다림
-      _adCompleter = Completer<bool>();
+      final completer = Completer<bool>();
+      _adCompleter = completer;
 
       await state.rewardedAd!.show(
         onUserEarnedReward: (ad, reward) {
@@ -229,8 +246,8 @@ class AdService extends StateNotifier<AdState> {
         },
       );
 
-      // 광고가 완전히 끝날 때까지 기다림
-      final success = await _adCompleter!.future;
+      // 광고가 완전히 끝날 때까지 기다림 (show 완료 전에 콜백이 _adCompleter를 비워도 안전)
+      final success = await completer.future;
       LoggerService.i('광고 완료 결과: $success');
 
       return success;
