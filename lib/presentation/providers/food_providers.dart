@@ -149,14 +149,18 @@ final recommendationListProvider =
 /// 음식 추천 목록 Provider (카테고리별)
 final recommendationProvider = FutureProvider.autoDispose
     .family<List<FoodRecommendation>, String>((ref, category) async {
+      var disposed = false;
+      ref.onDispose(() => disposed = true);
+
       try {
         // 추천 목록 가져오기 (UseCase 활용)
-        final history = await UserPreferenceService.getFoodSelectionHistory();
-        final recentFoods = history.map((s) => s.foodName).toList();
-
         final getRecommendationsUseCase = ref.read(
           getRecommendationsUseCaseProvider,
         );
+        final history = await UserPreferenceService.getFoodSelectionHistory();
+        if (disposed) return const [];
+        final recentFoods = history.map((s) => s.foodName).toList();
+
         final domainFoods = await getRecommendationsUseCase(
           category: category,
           recentFoods: recentFoods,
@@ -167,13 +171,15 @@ final recommendationProvider = FutureProvider.autoDispose
             .map((f) => FoodRecommendation(name: f.name, imageUrl: f.imageUrl))
             .toList();
 
-        // 추천 목록을 recommendationListProvider에도 동기화
-        final recommendationNames = recommendations
-            .map((food) => food.name)
-            .toList();
-        ref
-            .read(recommendationListProvider.notifier)
-            .setRecommendations(recommendationNames);
+        // 추천 목록을 recommendationListProvider에도 동기화 (dispose 이후 접근 방지)
+        if (!disposed) {
+          final recommendationNames = recommendations
+              .map((food) => food.name)
+              .toList();
+          ref
+              .read(recommendationListProvider.notifier)
+              .setRecommendations(recommendationNames);
+        }
 
         return recommendations;
       } catch (e) {

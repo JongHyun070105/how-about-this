@@ -92,6 +92,14 @@ class PersistentStorageService {
     await _writeData(fileName, data);
   }
 
+  /// 여러 키-값 쌍을 한 번의 파일 쓰기로 일괄 저장하기
+  Future<void> setValues(String fileName, Map<String, dynamic> updates) async {
+    if (updates.isEmpty) return;
+    final data = await _readData(fileName);
+    data.addAll(updates);
+    await _writeData(fileName, data);
+  }
+
   /// 파일에서 특정 키를 삭제하기
   Future<void> removeValue(String fileName, String key) async {
     final data = await _readData(fileName);

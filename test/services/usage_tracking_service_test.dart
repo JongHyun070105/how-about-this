@@ -25,6 +25,14 @@ class MockPersistentStorageService extends PersistentStorageService {
     setCallCount++;
     store['$fileName:$key'] = value;
   }
+
+  @override
+  Future<void> setValues(String fileName, Map<String, dynamic> updates) async {
+    setCallCount++;
+    for (final entry in updates.entries) {
+      store['$fileName:${entry.key}'] = entry.value;
+    }
+  }
 }
 
 class MockRemoteConfigService extends Mock implements RemoteConfigService {
@@ -128,11 +136,13 @@ void main() {
       expect(count1, 5);
 
       // 2. 가상 시간을 하루 뒤로 이동
+      mockStorage.setCallCount = 0;
       UsageTrackingService.mockGetCurrentDate = () async =>
           baseTime.add(const Duration(days: 1));
 
       final count2 = await trackingService.getReviewCount();
       expect(count2, 0); // 날짜 변경에 의해 0으로 리셋됨
+      expect(mockStorage.setCallCount, 1); // 4개 키가 단일 일괄 쓰기로 저장됨
 
       final recCount = await trackingService.getTotalRecommendationCount();
       expect(recCount, 0); // 추천 카운트 역시 0으로 리셋됨

@@ -16,6 +16,14 @@ class RecommendationService {
   static final http.Client _httpClient = http.Client();
   static final RecommendationLocalDataSource _localDataSource =
       RecommendationLocalDataSourceImpl();
+  static final Random _random = Random();
+  static const List<String> _defaultReasons = [
+    '오늘은 이 메뉴가 유난히 맛있어 보이네요! 🤤',
+    '기분 전환이 필요할 땐 이 메뉴가 딱이죠!',
+    '한 번 드셔보시는 건 어때요?',
+    '오늘의 행운의 메뉴입니다! 🍀',
+    '탁월한 선택이 될 거예요!',
+  ];
 
   static Future<List<FoodRecommendation>> getFoodRecommendations({
     required String category,
@@ -96,7 +104,6 @@ class RecommendationService {
       throw Exception('추천 가능한 음식이 없습니다.');
     }
 
-    final random = Random();
     final recentFoodNames = recentFoods.toSet();
     final dislikedFoodNames = preferences.dislikedFoods.toSet();
     final preferredFoodNames = preferences.preferredFoods.toSet();
@@ -147,7 +154,7 @@ class RecommendationService {
     }
 
     // 3. 가중치에 따른 확률적 선택
-    final selectedFood = _selectWeightedFood(weightedFoods, random);
+    final selectedFood = _selectWeightedFood(weightedFoods, _random);
 
     // 4. 추천 사유 생성
     final String reason = _generateReason(
@@ -199,14 +206,7 @@ class RecommendationService {
     }
 
     // 3. 기본 사유 (랜덤)
-    final defaultReasons = [
-      '오늘은 이 메뉴가 유난히 맛있어 보이네요! 🤤',
-      '기분 전환이 필요할 땐 이 메뉴가 딱이죠!',
-      '한 번 드셔보시는 건 어때요?',
-      '오늘의 행운의 메뉴입니다! 🍀',
-      '탁월한 선택이 될 거예요!',
-    ];
-    return defaultReasons[Random().nextInt(defaultReasons.length)];
+    return _defaultReasons[_random.nextInt(_defaultReasons.length)];
   }
 
   static void _applyWeatherWeights(
