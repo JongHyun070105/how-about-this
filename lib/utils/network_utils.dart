@@ -9,13 +9,19 @@ class NetworkUtils {
   @visibleForTesting
   static bool? mockConnectivityResult;
 
+  @visibleForTesting
+  static bool isOfflineConnectivity(List<ConnectivityResult> results) {
+    return results.isEmpty ||
+        results.every((r) => r == ConnectivityResult.none);
+  }
+
   static Future<bool> checkInternetConnectivity() async {
     if (mockConnectivityResult != null) {
       return mockConnectivityResult!;
     }
     try {
       final connectivityResult = await Connectivity().checkConnectivity();
-      if (connectivityResult.contains(ConnectivityResult.none)) {
+      if (isOfflineConnectivity(connectivityResult)) {
         return false; // 네트워크 인터페이스 없음
       }
 

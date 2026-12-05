@@ -112,28 +112,18 @@ class UsageTrackingService {
         return;
       }
 
-      // 새 날이거나 첫 실행이면 모든 카운트 초기화
+      // 새 날이거나 첫 실행이면 모든 카운트 초기화 (단일 일괄 쓰기)
       _cachedReviewCount = 0;
       _cachedTotalRecommendationCount = 0;
       _cachedLastResetDate = serverDateStr;
       _cachedLastAccessTimestamp = serverTimestamp;
 
-      await _storageService.setValue(_usageDataFile, _reviewCountKey, 0);
-      await _storageService.setValue(
-        _usageDataFile,
-        _totalRecommendationCountKey,
-        0,
-      );
-      await _storageService.setValue(
-        _usageDataFile,
-        _lastResetDateKey,
-        serverDateStr,
-      );
-      await _storageService.setValue(
-        _usageDataFile,
-        _lastAccessTimestampKey,
-        serverTimestamp,
-      );
+      await _storageService.setValues(_usageDataFile, {
+        _reviewCountKey: 0,
+        _totalRecommendationCountKey: 0,
+        _lastResetDateKey: serverDateStr,
+        _lastAccessTimestampKey: serverTimestamp,
+      });
 
       _lastCheckedDate = serverDateStr;
 
@@ -160,17 +150,11 @@ class UsageTrackingService {
       _cachedTotalRecommendationCount = 0;
       _cachedLastResetDate = nowDateStr;
 
-      await _storageService.setValue(_usageDataFile, _reviewCountKey, 0);
-      await _storageService.setValue(
-        _usageDataFile,
-        _totalRecommendationCountKey,
-        0,
-      );
-      await _storageService.setValue(
-        _usageDataFile,
-        _lastResetDateKey,
-        nowDateStr,
-      );
+      await _storageService.setValues(_usageDataFile, {
+        _reviewCountKey: 0,
+        _totalRecommendationCountKey: 0,
+        _lastResetDateKey: nowDateStr,
+      });
       _lastCheckedDate = nowDateStr;
     }
   }
