@@ -170,5 +170,42 @@ void main() {
         reason: '타임아웃 발생 시에도 임시 파일이 삭제되어야 합니다.',
       );
     });
+
+    test('이미 작은 원본 이미지는 생성 중 상태가 초기화되어도 삭제되지 않는다', () async {
+      final smallImage = img.Image(width: 200, height: 200);
+      img.fill(smallImage, color: img.ColorRgb8(200, 200, 200));
+      final smallFile = File('${Directory.systemTemp.path}/small_original.jpg');
+      await smallFile.writeAsBytes(img.encodeJpg(smallImage));
+      addTearDown(() async {
+        if (await smallFile.exists()) {
+          await smallFile.delete();
+        }
+      });
+
+      final notifier = container.read(reviewProvider.notifier);
+      notifier.setFoodName('돈까스');
+      notifier.setDeliveryRating(5.0);
+      notifier.setTasteRating(5.0);
+      notifier.setPortionRating(5.0);
+      notifier.setPriceRating(5.0);
+      notifier.setSelectedReviewStyle('간결하게');
+      notifier.setImage(smallFile);
+
+      mockHandler = () async {
+        // 생성 도중 상태가 초기화되어 reviewProvider.image가 null이 된 상황 시뮬레이션
+        notifier.reset();
+        return ['맛있어요!'];
+      };
+
+      final reviewService = container.read(reviewServiceProvider);
+      final results = await reviewService.generateReviewsFromState();
+
+      expect(results, ['맛있어요!']);
+      expect(
+        await smallFile.exists(),
+        isTrue,
+        reason: '최적화 임시 파일이 아닌 원본 이미지는 삭제되면 안 됩니다.',
+      );
+    });
   });
 }

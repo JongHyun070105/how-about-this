@@ -114,29 +114,32 @@ class UserPreferenceService {
     // 메모리 캐시 즉시 업데이트
     _cachedHistory = List<FoodSelection>.from(history);
 
-    final jsonList = history.map((s) => s.toJson()).toList();
-    await _storageService.setValue(
-      _userPrefsFile,
-      _selectionHistoryKey,
-      jsonList,
-    );
+    final updates = <String, dynamic>{
+      _selectionHistoryKey: history.map((s) => s.toJson()).toList(),
+    };
 
+    final dislikedFoods = await getDislikedFoods();
     if (!liked) {
-      await _addDislikedFood(foodName);
+      if (!dislikedFoods.contains(foodName)) {
+        dislikedFoods.add(foodName);
+        _cachedDislikedFoods = List<String>.from(dislikedFoods);
+        updates[_dislikedFoodsKey] = dislikedFoods;
+      }
     } else {
-      await removeFromDislikedFoods(foodName);
+      if (dislikedFoods.remove(foodName)) {
+        _cachedDislikedFoods = List<String>.from(dislikedFoods);
+        updates[_dislikedFoodsKey] = dislikedFoods;
+      }
       final int count =
           await _storageService.getValue<int>(
             _userPrefsFile,
             _reviewPromptLikeCountKey,
           ) ??
           0;
-      await _storageService.setValue(
-        _userPrefsFile,
-        _reviewPromptLikeCountKey,
-        count + 1,
-      );
+      updates[_reviewPromptLikeCountKey] = count + 1;
     }
+
+    await _storageService.setValues(_userPrefsFile, updates);
   }
 
   // 음식 선택 기록 조회
@@ -155,35 +158,18 @@ class UserPreferenceService {
       return [];
     }
 
-    try {
-      final history = jsonList
-          .map((json) => FoodSelection.fromJson(json as Map<String, dynamic>))
-          .toList();
-      _cachedHistory = history;
-      return List<FoodSelection>.from(history);
-    } catch (e) {
-      LoggerService.e('선택 기록 로드 오류: $e');
-      _cachedHistory = [];
-      return [];
+    final history = <FoodSelection>[];
+    for (final item in jsonList) {
+      try {
+        if (item is Map<String, dynamic>) {
+          history.add(FoodSelection.fromJson(item));
+        }
+      } catch (e) {
+        LoggerService.w('손상된 선택 기록 항목 건너뜀: $e');
+      }
     }
-  }
-
-  // 싫어하는 음식 추가
-  static Future<void> _addDislikedFood(String foodName) async {
-    final dislikedFoods = await getDislikedFoods();
-
-    if (!dislikedFoods.contains(foodName)) {
-      dislikedFoods.add(foodName);
-
-      // 메모리 캐시 즉시 업데이트
-      _cachedDislikedFoods = List<String>.from(dislikedFoods);
-
-      await _storageService.setValue(
-        _userPrefsFile,
-        _dislikedFoodsKey,
-        dislikedFoods,
-      );
-    }
+    _cachedHistory = history;
+    return List<FoodSelection>.from(history);
   }
 
   // 싫어하는 음식 목록 조회
@@ -209,7 +195,7 @@ class UserPreferenceService {
   // 싫어하는 음식에서 제거
   static Future<void> removeFromDislikedFoods(String foodName) async {
     final dislikedFoods = await getDislikedFoods();
-    dislikedFoods.remove(foodName);
+    if (!dislikedFoods.remove(foodName)) return;
 
     // 메모리 캐시 즉시 업데이트
     _cachedDislikedFoods = List<String>.from(dislikedFoods);

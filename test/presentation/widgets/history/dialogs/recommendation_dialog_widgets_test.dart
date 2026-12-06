@@ -19,6 +19,13 @@ class MockPersistentStorageService extends PersistentStorageService {
   Future<void> setValue<T>(String fileName, String key, T value) async {
     store['$fileName:$key'] = value;
   }
+
+  @override
+  Future<void> setValues(String fileName, Map<String, dynamic> updates) async {
+    for (final entry in updates.entries) {
+      store['$fileName:${entry.key}'] = entry.value;
+    }
+  }
 }
 
 void main() {

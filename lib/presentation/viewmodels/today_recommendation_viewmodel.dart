@@ -69,7 +69,9 @@ class TodayRecommendationViewModel extends StateNotifier<bool> {
         _handleError(context, e);
       }
     } finally {
-      state = false;
+      if (mounted) {
+        state = false;
+      }
     }
   }
 
@@ -90,6 +92,7 @@ class TodayRecommendationViewModel extends StateNotifier<bool> {
     final recentFoods = history
         .where((s) => s.selectedAt.isAfter(sevenDaysAgo))
         .map((s) => s.foodName)
+        .toSet()
         .toList();
 
     // UseCase 활용 (캐싱은 Repository 구현체 내부에서 담당)

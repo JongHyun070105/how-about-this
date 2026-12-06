@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,21 +34,20 @@ class ReviewViewModel extends StateNotifier<ReviewState> {
       return;
     }
 
-    final usageTrackingService = _ref.read(usageTrackingServiceProvider);
-    final reached = await usageTrackingService.hasReachedReviewLimit();
-    if (reached) {
-      _ref.read(reviewProvider.notifier).setLoading(false);
-      if (!context.mounted) return;
-      final limit = _ref.read(remoteConfigServiceProvider).maxDailyAiReviews;
-      showAppDialog(
-        context,
-        title: '알림',
-        message: '리뷰 생성은 하루 $limit회까지만 가능합니다.',
-      );
-      return;
-    }
-
     try {
+      final usageTrackingService = _ref.read(usageTrackingServiceProvider);
+      final reached = await usageTrackingService.hasReachedReviewLimit();
+      if (reached) {
+        if (!context.mounted) return;
+        final limit = _ref.read(remoteConfigServiceProvider).maxDailyAiReviews;
+        showAppDialog(
+          context,
+          title: '알림',
+          message: '리뷰 생성은 하루 $limit회까지만 가능합니다.',
+        );
+        return;
+      }
+
       final imageFile = _ref.read(reviewProvider).image;
       if (imageFile != null) {
         // 이미지 검증 진행
@@ -110,12 +110,16 @@ class ReviewViewModel extends StateNotifier<ReviewState> {
       },
     );
 
-    if (!context.mounted) return;
+    if (!context.mounted) {
+      reviewFuture.ignore();
+      return;
+    }
 
     if (adShown && _rewardEarned) {
       LoggerService.i('광고 시청 완료 - 프리페치된 리뷰 결과 결합');
       await _consumePrefetchedReviews(context, reviewFuture);
     } else {
+      reviewFuture.ignore();
       LoggerService.e('광고 실패 또는 보상 미획득 - 리뷰 생성 중단');
       if (!context.mounted) return;
 
@@ -136,7 +140,10 @@ class ReviewViewModel extends StateNotifier<ReviewState> {
     BuildContext context,
     Future<List<String>> reviewFuture,
   ) async {
-    if (!context.mounted) return;
+    if (!context.mounted) {
+      reviewFuture.ignore();
+      return;
+    }
 
     try {
       // 사용자가 광고를 보는 동안 백그라운드 생성이 이미 완료되어 0초 만에 반환됩니다.

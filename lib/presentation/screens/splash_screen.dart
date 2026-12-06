@@ -79,6 +79,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
           retryCount++;
         } else {
           unawaited(SystemNavigator.pop());
+          return;
         }
       }
 
@@ -212,15 +213,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   }
 
   void _startBackgroundCaching() {
+    if (!mounted) return;
+    final assetBundle = DefaultAssetBundle.of(context);
+    final foodCategories = ref.read(foodCategoriesProvider);
     Future.microtask(() async {
       try {
-        final foodCategories = ref.read(foodCategoriesProvider);
         for (int i = 0; i < foodCategories.length; i += 3) {
+          if (!mounted) return;
           final batch = foodCategories.skip(i).take(3).toList();
           await Future.wait(
-            batch.map(
-              (c) => DefaultAssetBundle.of(context).loadString(c.imageUrl),
-            ),
+            batch.map((c) => assetBundle.loadString(c.imageUrl)),
           );
           await Future.delayed(const Duration(milliseconds: 50));
         }
