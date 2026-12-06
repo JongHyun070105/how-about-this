@@ -18,6 +18,14 @@ class MockPersistentStorageService extends PersistentStorageService {
     setCallCount++;
     store['$fileName:$key'] = value;
   }
+
+  @override
+  Future<void> setValues(String fileName, Map<String, dynamic> updates) async {
+    setCallCount++;
+    for (final entry in updates.entries) {
+      store['$fileName:${entry.key}'] = entry.value;
+    }
+  }
 }
 
 void main() {
@@ -261,13 +269,37 @@ void main() {
       expect(disliked, contains('마라탕'));
 
       // 2. 이후 해당 음식을 좋아요 선택 (liked: true)
+      mockStorage.setCallCount = 0;
       await UserPreferenceService.recordFoodSelection(
         foodName: '마라탕',
         category: '중식',
         liked: true,
       );
+      expect(mockStorage.setCallCount, 1); // 기록+목록+카운트가 1회 일괄 저장됨
       disliked = await UserPreferenceService.getDislikedFoods();
       expect(disliked, isNot(contains('마라탕')));
+
+      // 목록에 없는 음식 제거 시 불필요한 디스크 쓰기가 발생하지 않음
+      mockStorage.setCallCount = 0;
+      await UserPreferenceService.removeFromDislikedFoods('없는음식');
+      expect(mockStorage.setCallCount, 0);
+    });
+
+    test('선택 기록에 손상된 항목이 섞여 있어도 정상 항목을 보존한다', () async {
+      mockStorage.store['user_preferences.json:food_selection_history'] = [
+        {
+          'foodName': '된장찌개',
+          'category': '한식',
+          'selectedAt': DateTime.now().toIso8601String(),
+          'liked': true,
+        },
+        'corrupted-entry',
+        {'foodName': 12345},
+      ];
+
+      final history = await UserPreferenceService.getFoodSelectionHistory();
+      expect(history.length, 1);
+      expect(history.single.foodName, '된장찌개');
     });
   });
 }

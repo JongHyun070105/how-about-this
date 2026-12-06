@@ -34,7 +34,7 @@ class ReviewService {
       final optimizedBytes = await optimizeUploadedImageBytes(bytes);
 
       if (optimizedBytes == null) {
-        LoggerService.e('이미지 최적화 불필요 (크기 적절함 또는 디코딩 실패)');
+        LoggerService.d('이미지 최적화 불필요 (크기 적절함 또는 디코딩 실패)');
         return imageFile;
       }
 
@@ -59,6 +59,7 @@ class ReviewService {
   Future<List<String>> generateReviewsFromState({
     Function(String)? onProgress,
   }) async {
+    File? originalImage;
     File? optimizedImage;
     try {
       onProgress?.call('리뷰 생성 준비 중...');
@@ -66,6 +67,7 @@ class ReviewService {
 
       final apiProxyService = _ref.read(geminiServiceProvider);
       final reviewState = _ref.read(reviewProvider);
+      originalImage = reviewState.image;
 
       // 입력 검증
       if (reviewState.foodName.trim().isEmpty) {
@@ -119,8 +121,9 @@ class ReviewService {
       LoggerService.e('리뷰 생성 오류: $e');
       rethrow;
     } finally {
-      final reviewState = _ref.read(reviewProvider);
-      if (optimizedImage != null && optimizedImage != reviewState.image) {
+      if (optimizedImage != null &&
+          !identical(optimizedImage, originalImage) &&
+          optimizedImage.path != originalImage?.path) {
         try {
           ApiProxyService.evictImage(optimizedImage.path);
           if (await optimizedImage.exists()) {
