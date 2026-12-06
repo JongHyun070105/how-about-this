@@ -40,7 +40,7 @@ dependencies:
   equatable: ^2.0.5
   flutter_local_notifications: ^19.0.0 
   timezone: ^0.10.0                    
-  firebase_core: ^4.4.0
+  firebase_core: ^4.15.2
   firebase_app_check: ^0.4.7
   firebase_crashlytics: ^5.4.0
   firebase_analytics: ^12.6.0
