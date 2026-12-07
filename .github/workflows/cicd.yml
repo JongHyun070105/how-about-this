@@ -45,7 +45,7 @@ jobs:
           flutter-version: '3.35.1'
           cache: true
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
@@ -53,7 +53,7 @@ jobs:
             cloudflare-worker/package-lock.json
             .github/ci-tools/package-lock.json
       - name: Setup Ruby
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1
+        uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1
         with:
           ruby-version: '3.3'
           bundler-cache: true
@@ -156,7 +156,7 @@ jobs:
           cache: true
       - name: Setup Node
         if: github.ref == 'refs/heads/develop'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
@@ -195,7 +195,7 @@ jobs:
           fi
       - name: Setup Ruby
         if: github.ref == 'refs/heads/main'
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1
+        uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1
         with:
           ruby-version: '3.3'
           bundler-cache: true
