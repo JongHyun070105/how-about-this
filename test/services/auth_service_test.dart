@@ -327,6 +327,47 @@ void main() {
         expect(results[2], equals('concurrent_token'));
       },
     );
+
+    test('리프레시 실패 후 새 토큰 발급 폴백 중에도 동시 요청은 단일 토큰 발급을 공유해야 함', () async {
+      AuthService.setMockToken(
+        accessToken: 'expired_access',
+        refreshToken: 'invalid_refresh',
+        expiry: DateTime.now().subtract(const Duration(minutes: 5)),
+      );
+
+      int refreshCalls = 0;
+      int tokenCalls = 0;
+      AuthService.mockClient = MockClient((request) async {
+        if (request.url.path.endsWith('/api/auth/refresh')) {
+          refreshCalls++;
+          await Future.delayed(const Duration(milliseconds: 20));
+          return http.Response('{"error":"invalid refresh"}', 401);
+        }
+        if (request.url.path.endsWith('/api/auth/token')) {
+          tokenCalls++;
+          await Future.delayed(const Duration(milliseconds: 40));
+          return http.Response(
+            jsonEncode({
+              'accessToken': 'reissued_token',
+              'refreshToken': 'reissued_refresh',
+              'expiresIn': 3600,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      final first = AuthService.getValidAccessToken();
+      await Future.delayed(const Duration(milliseconds: 30));
+      final second = AuthService.getValidAccessToken();
+
+      final results = await Future.wait([first, second]);
+      expect(refreshCalls, equals(1));
+      expect(tokenCalls, equals(1));
+      expect(results, equals(['reissued_token', 'reissued_token']));
+    });
   });
 
   group('AuthService - 로그아웃 테스트', () {

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { GeminiProxyV2 } from "../src/GeminiProxyV2.js";
 import { RateLimiter } from "../src/RateLimiter.js";
-import { generateJWT, verifyJWT } from "../src/utils.js";
+import worker from "../src/index.js";
+import { generateJWT, jsonResponse, verifyJWT } from "../src/utils.js";
 import { handleFoodInsight, handleKakaoLocalProxy, handleWeatherProxy } from "../src/handlers.js";
 
 const SECRET = "hardening-test-secret-not-a-credential";
@@ -229,4 +230,32 @@ test("upstream proxy requests attach AbortSignal and map timeouts to 504", async
   }));
   assert.equal(geminiRes.status, 504);
   assert.equal(seenSignals, 3);
+});
+
+test("jsonResponse advertises UTF-8 charset for non-ASCII JSON payloads", async () => {
+  const response = jsonResponse({ insight: "따뜻한 국밥 한 그릇 어떠세요?" });
+  assert.equal(response.headers.get("Content-Type"), "application/json; charset=utf-8");
+  assert.deepEqual(await response.json(), { insight: "따뜻한 국밥 한 그릇 어떠세요?" });
+});
+
+test("worker returns 503 JSON with CORS headers when rate limiter is unavailable", async () => {
+  const failingEnv = {
+    RATE_LIMITER: {
+      idFromName: (name) => name,
+      get: () => ({
+        fetch: async () => new Response("down", { status: 500 }),
+      }),
+    },
+  };
+
+  const response = await worker.fetch(
+    new Request("https://worker.test/health", { method: "GET" }),
+    failingEnv,
+    { waitUntil: () => {} },
+  );
+
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.equal(response.headers.get("Content-Type"), "application/json; charset=utf-8");
+  assert.deepEqual(await response.json(), { error: "Service temporarily unavailable" });
 });

@@ -165,7 +165,7 @@ export async function handleKakaoLocalProxy(request, env, ctx) {
       return jsonResponse({ error: "Kakao API error", status: response.status }, response.status, CORS_HEADERS);
     }
     const data = await response.json();
-    const responseToCache = new Response(JSON.stringify(data), { headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Cache-Control": "public, max-age=86400" } });
+    const responseToCache = new Response(JSON.stringify(data), { headers: { ...CORS_HEADERS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=86400" } });
     ctx.waitUntil(cache.put(cacheRequest, responseToCache));
     return jsonResponse({ ...data, cached: false }, 200, CORS_HEADERS);
   } catch (error) {
@@ -224,7 +224,7 @@ export async function handleWeatherProxy(request, env, ctx) {
       return jsonResponse({ error: "Weather API error" }, response.status, CORS_HEADERS);
     }
     const data = await response.json();
-    const responseToCache = new Response(JSON.stringify(data), { headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Cache-Control": "public, max-age=1800" } });
+    const responseToCache = new Response(JSON.stringify(data), { headers: { ...CORS_HEADERS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=1800" } });
     ctx.waitUntil(cache.put(cacheRequest, responseToCache));
     return jsonResponse({ ...data, cached: false }, 200, CORS_HEADERS);
   } catch (error) {
@@ -302,7 +302,7 @@ export async function handleFoodInsight(request, env, ctx) {
     if (!insightText) return jsonResponse({ error: "Empty AI response" }, 502, CORS_HEADERS);
 
     const result = { insight: insightText.trim(), generatedAt: new Date().toISOString() };
-    const responseToCache = new Response(JSON.stringify(result), { headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Cache-Control": "public, max-age=43200" } });
+    const responseToCache = new Response(JSON.stringify(result), { headers: { ...CORS_HEADERS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=43200" } });
     ctx.waitUntil(cache.put(cacheRequest, responseToCache));
     return jsonResponse({ ...result, cached: false }, 200, CORS_HEADERS);
   } catch (error) {

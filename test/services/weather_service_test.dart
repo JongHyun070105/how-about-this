@@ -166,5 +166,26 @@ void main() {
       await service.getCurrentWeather(37.5665, 126.9780);
       expect(apiCallCount, equals(2));
     });
+
+    test('기기 시계가 캐시 시각보다 과거로 이동하면 캐시를 만료 처리하고 재조회해야 함', () async {
+      int apiCallCount = 0;
+      final mockClient = MockClient((request) async {
+        apiCallCount++;
+        return http.Response(jsonEncode(mockWeatherResponse), 200);
+      });
+
+      final service = WeatherService(client: mockClient);
+      final baseTime = DateTime(2026, 7, 6, 12, 0);
+      service.mockCurrentTime = baseTime;
+      service.mockDistanceBetween = (lat1, lng1, lat2, lng2) => 10.0;
+
+      await service.getCurrentWeather(37.5665, 126.9780);
+      expect(apiCallCount, equals(1));
+
+      // 기기 시계가 과거로 변경된 상황
+      service.mockCurrentTime = baseTime.subtract(const Duration(minutes: 5));
+      await service.getCurrentWeather(37.5665, 126.9780);
+      expect(apiCallCount, equals(2));
+    });
   });
 }

@@ -71,7 +71,9 @@ class WeatherService {
           .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
-        final data = json.decode(response.body) as Map<String, dynamic>?;
+        final data =
+            json.decode(utf8.decode(response.bodyBytes))
+                as Map<String, dynamic>?;
         if (data != null && data['weather'] is List) {
           final weatherList = data['weather'] as List;
           if (weatherList.isNotEmpty && weatherList[0] is Map) {
@@ -111,9 +113,9 @@ class WeatherService {
       return false;
     }
 
-    // 시간 만료 검증
+    // 시간 만료 검증 (시계가 뒤로 이동한 경우도 안전하게 만료 처리)
     final timeDiff = _now.difference(_cachedAt!);
-    if (timeDiff >= _cacheDuration) {
+    if (timeDiff.isNegative || timeDiff >= _cacheDuration) {
       return false;
     }
 

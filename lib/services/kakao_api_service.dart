@@ -17,6 +17,7 @@ class KakaoApiService {
   static const Duration _timeout = Duration(seconds: 10);
 
   final Dio _dio;
+  final bool _ownsDio;
 
   // 검색 결과 캐시
   @visibleForTesting
@@ -24,7 +25,8 @@ class KakaoApiService {
   final Map<String, Future<KakaoSearchResponse>> _inFlightSearches = {};
 
   KakaoApiService({Dio? dio})
-    : _dio =
+    : _ownsDio = dio == null,
+      _dio =
           dio ??
           Dio(
             BaseOptions(
@@ -137,6 +139,8 @@ class KakaoApiService {
           response.statusCode,
         );
       }
+    } on KakaoApiException {
+      rethrow;
     } on DioException catch (e) {
       if (e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.receiveTimeout) {
@@ -224,6 +228,13 @@ class KakaoApiService {
     searchCache.clear();
     LoggerService.d('KakaoApiService search cache cleared');
   }
+
+  /// 내부 생성된 Dio 클라이언트 자원 해제
+  void dispose() {
+    if (_ownsDio) {
+      _dio.close();
+    }
+  }
 }
 
 /// 카카오 API 예외 클래스
@@ -250,6 +261,7 @@ class CachedSearchResult {
   CachedSearchResult({required this.response, required this.timestamp});
 
   bool get isExpired {
-    return DateTime.now().difference(timestamp) > const Duration(minutes: 5);
+    final age = DateTime.now().difference(timestamp);
+    return age.isNegative || age > const Duration(minutes: 5);
   }
 }

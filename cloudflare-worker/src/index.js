@@ -32,7 +32,13 @@ export default {
     const path = url.pathname;
 
     const clientId = request.headers.get("CF-Connecting-IP") || "unknown";
-    const rateLimit = await checkRateLimit(env, clientId, rateLimitPolicy(path));
+    let rateLimit;
+    try {
+      rateLimit = await checkRateLimit(env, clientId, rateLimitPolicy(path));
+    } catch (error) {
+      console.error("Rate limiter error:", error);
+      return jsonResponse({ error: "Service temporarily unavailable" }, 503, CORS_HEADERS);
+    }
 
     if (!rateLimit.allowed) {
       return jsonResponse(
