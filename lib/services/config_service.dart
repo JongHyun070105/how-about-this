@@ -84,11 +84,12 @@ class ConfigService {
           .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
-        final config = jsonDecode(response.body);
+        final responseBody = utf8.decode(response.bodyBytes);
+        final config = jsonDecode(responseBody);
 
         // 캐시 저장
         final fetchedAt = _nowMs();
-        await prefs.setString(_cacheKey, response.body);
+        await prefs.setString(_cacheKey, responseBody);
         await prefs.setInt(_cacheTimeKey, fetchedAt);
 
         _cachedConfig = config;

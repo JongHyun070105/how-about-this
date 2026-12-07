@@ -334,5 +334,42 @@ void main() {
       expect(mockDio.getCallCount, 3);
       expect(kakaoApiService.searchCache, hasLength(3));
     });
+
+    test(
+      '비정상 HTTP 상태 코드는 statusCode와 원본 메시지를 유지한 KakaoApiException을 던진다',
+      () async {
+        mockDio.mockResponse = Response(
+          requestOptions: RequestOptions(path: '/api/kakao-local'),
+          statusCode: 502,
+          data: {'error': 'Bad Gateway'},
+        );
+
+        const params = RestaurantSearchParams(
+          query: '비빔밥',
+          latitude: 37.497942,
+          longitude: 127.027610,
+        );
+
+        await expectLater(
+          () => kakaoApiService.searchPlaces(params),
+          throwsA(
+            isA<KakaoApiException>()
+                .having((e) => e.statusCode, 'statusCode', 502)
+                .having((e) => e.message, 'message', 'API 호출 실패: 502'),
+          ),
+        );
+      },
+    );
+
+    test('CachedSearchResult는 미래 타임스탬프(시계 역행)를 만료 상태로 판정한다', () {
+      final futureEntry = CachedSearchResult(
+        response: KakaoSearchResponse.fromJson(testResponseData),
+        timestamp: DateTime.now().add(const Duration(minutes: 10)),
+      );
+      expect(futureEntry.isExpired, isTrue);
+
+      final ownedService = KakaoApiService();
+      ownedService.dispose();
+    });
   });
 }

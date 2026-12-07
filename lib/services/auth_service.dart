@@ -74,7 +74,9 @@ class AuthService {
     final request = _fetchOrRefreshToken();
     _inFlightTokenRequest = request;
     return request.whenComplete(() {
-      _inFlightTokenRequest = null;
+      if (identical(_inFlightTokenRequest, request)) {
+        _inFlightTokenRequest = null;
+      }
     });
   }
 
@@ -140,7 +142,7 @@ class AuthService {
       _debugLog('Token response status: ${response.statusCode}');
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
+        final data = jsonDecode(utf8.decode(response.bodyBytes));
         if (data['accessToken'] == null ||
             data['refreshToken'] == null ||
             data['expiresIn'] == null) {
@@ -155,20 +157,19 @@ class AuthService {
         return accessToken;
       } else {
         try {
-          final errorData = jsonDecode(response.body);
+          final errorData = jsonDecode(utf8.decode(response.bodyBytes));
+          final message = errorData is Map ? errorData['message'] : errorData;
           _debugLog(
-            'Token request failed: ${errorData['message']} (Status: ${response.statusCode})',
+            'Token request failed: $message (Status: ${response.statusCode})',
           );
-          throw AuthException('인증 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.');
         } on FormatException {
           _debugLog(
             'Token request failed with status ${response.statusCode} (Invalid JSON)',
           );
-          throw AuthException('인증 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.');
         } catch (e, stack) {
           LoggerService.e('Error decoding token error response', e, stack);
-          throw AuthException('인증 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.');
         }
+        throw AuthException('인증 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.');
       }
     } on TimeoutException {
       throw AuthException('서버 응답이 지연되고 있습니다.');
@@ -198,7 +199,7 @@ class AuthService {
         .timeout(const Duration(seconds: 10));
 
     if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
       if (data['accessToken'] == null || data['expiresIn'] == null) {
         throw AuthException('토큰 갱신 응답에 필수 필드가 누락되었습니다.');
       }
@@ -210,8 +211,8 @@ class AuthService {
 
       return accessToken;
     } else {
-      // 리프레시 실패시 토큰만 클리어 (deviceId 보존)
-      await _clearTokens();
+      // 리프레시 실패시 토큰만 클리어 (deviceId 및 진행 중인 토큰 요청 보존)
+      await _clearTokens(clearInFlightRequest: false);
       return null;
     }
   }
@@ -266,7 +267,7 @@ class AuthService {
   }
 
   /// 토큰 캐시 클리어 (deviceId는 보존)
-  static Future<void> _clearTokens() async {
+  static Future<void> _clearTokens({bool clearInFlightRequest = true}) async {
     await Future.wait([
       _secureStorage.delete(key: _tokenKey),
       _secureStorage.delete(key: _refreshTokenKey),
@@ -276,7 +277,9 @@ class AuthService {
     _cachedAccessToken = null;
     _cachedRefreshToken = null;
     _tokenExpiry = null;
-    _inFlightTokenRequest = null;
+    if (clearInFlightRequest) {
+      _inFlightTokenRequest = null;
+    }
   }
 
   /// 디바이스 ID 가져오기 또는 생성

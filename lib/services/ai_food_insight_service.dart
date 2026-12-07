@@ -132,7 +132,7 @@ class AiFoodInsightService {
         .timeout(_httpTimeout);
 
     if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
       final insight = data['insight'] as String?;
 
       if (insight != null && insight.isNotEmpty) {
@@ -150,6 +150,10 @@ class AiFoodInsightService {
   /// 알림 시간대(8, 12, 19시)를 기준으로 캐시 만료 여부 확인
   bool _isCacheExpiredByTimePoints(DateTime cachedAt) {
     final now = DateTime.now();
+
+    if (now.isBefore(cachedAt)) {
+      return true;
+    }
 
     // 날짜가 바뀐 경우(자정 이후) 무조건 캐시 만료
     if (cachedAt.year != now.year ||

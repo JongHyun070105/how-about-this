@@ -16,7 +16,9 @@ LocationService locationService(Ref ref) {
 /// 카카오 API 서비스 프로바이더
 @Riverpod(keepAlive: true)
 KakaoApiService kakaoApiService(Ref ref) {
-  return KakaoApiService();
+  final service = KakaoApiService();
+  ref.onDispose(service.dispose);
+  return service;
 }
 
 /// 맛집 검색 상태 프로바이더

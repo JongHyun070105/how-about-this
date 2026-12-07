@@ -208,6 +208,30 @@ void main() {
       expect(result.message, '안정적으로 재연결되었습니다.');
       expect(apiCallCount, 2);
     });
+
+    test('Content-Type에 charset이 누락된 UTF-8 한국어 응답도 깨지지 않고 디코딩한다', () async {
+      final mockClient = MockClient((request) async {
+        final payload = json.encode({
+          'insight': '최근 한식을 자주 즐기셨네요! 오늘은 가벼운 샐러드 어떠세요? 🌱',
+          'cached': false,
+        });
+        return http.Response.bytes(
+          utf8.encode(payload),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final service = AiFoodInsightService();
+      service.setClientForTesting(mockClient);
+
+      final result = await service.getInsight([
+        _createEntry(foodName: '김치찌개', category: '한식'),
+      ], forceRefresh: true);
+
+      expect(result.isAi, isTrue);
+      expect(result.message, '최근 한식을 자주 즐기셨네요! 오늘은 가벼운 샐러드 어떠세요? 🌱');
+    });
   });
 
   group('FoodInsightService와 연동', () {

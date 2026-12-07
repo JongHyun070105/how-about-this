@@ -20,7 +20,9 @@ class WeatherInfo {
 
 @riverpod
 WeatherService weatherService(Ref ref) {
-  return WeatherService();
+  final service = WeatherService();
+  ref.onDispose(service.dispose);
+  return service;
 }
 
 @riverpod
