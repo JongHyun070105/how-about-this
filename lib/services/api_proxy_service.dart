@@ -267,13 +267,7 @@ class ApiProxyService {
 
       final data = await _callGeminiApi('generateContent', requestBody);
 
-      final candidates = data['candidates'] as List?;
-      if (candidates == null || candidates.isEmpty) {
-        throw ParsingException('모델이 이미지를 분석할 수 없습니다.');
-      }
-
-      final content =
-          candidates[0]['content']?['parts']?[0]?['text'] as String?;
+      final content = GeminiResponseParser.extractText(data);
       if (content == null) {
         throw ParsingException('모델의 응답을 파싱할 수 없습니다.');
       }

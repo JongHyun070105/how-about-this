@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { GeminiProxyV2 } from "../src/GeminiProxyV2.js";
 import { RateLimiter } from "../src/RateLimiter.js";
+import { resetAppCheckJwksCacheForTesting, verifyFirebaseAppCheckToken } from "../src/appCheck.js";
 import worker from "../src/index.js";
 import { generateJWT, jsonResponse, verifyJWT } from "../src/utils.js";
-import { handleFoodInsight, handleKakaoLocalProxy, handleWeatherProxy } from "../src/handlers.js";
+import { handleFoodInsight, handleKakaoLocalProxy, handleTokenRefresh, handleWeatherProxy } from "../src/handlers.js";
 
 const SECRET = "hardening-test-secret-not-a-credential";
 const limitRequest = () => new Request("https://limiter.test/", {
@@ -258,4 +259,127 @@ test("worker returns 503 JSON with CORS headers when rate limiter is unavailable
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), "*");
   assert.equal(response.headers.get("Content-Type"), "application/json; charset=utf-8");
   assert.deepEqual(await response.json(), { error: "Service temporarily unavailable" });
+});
+
+function encodeBase64Url(value) {
+  const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function createSignedAppCheckToken({ kid, privateKey, projectNumber, appId, nowSeconds }) {
+  const header = encodeBase64Url(JSON.stringify({ alg: "RS256", typ: "JWT", kid }));
+  const payload = encodeBase64Url(JSON.stringify({
+    iss: `https://firebaseappcheck.googleapis.com/${projectNumber}`,
+    aud: [`projects/${projectNumber}`],
+    sub: appId,
+    iat: nowSeconds - 10,
+    exp: nowSeconds + 300,
+  }));
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    privateKey,
+    new TextEncoder().encode(`${header}.${payload}`),
+  );
+  return `${header}.${payload}.${encodeBase64Url(new Uint8Array(signature))}`;
+}
+
+test("App Check JWKS refreshes on rotated kid after cooldown and throttles forged unknown kids", async (t) => {
+  resetAppCheckJwksCacheForTesting();
+  t.after(() => resetAppCheckJwksCacheForTesting());
+
+  const pair1 = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"],
+  );
+  const pair2 = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"],
+  );
+  const jwk1 = { ...(await crypto.subtle.exportKey("jwk", pair1.publicKey)), kid: "kid-1", kty: "RSA" };
+  const jwk2 = { ...(await crypto.subtle.exportKey("jwk", pair2.publicKey)), kid: "kid-2", kty: "RSA" };
+
+  let nowMs = 1_700_000_000_000;
+  t.mock.method(Date, "now", () => nowMs);
+
+  let jwksFetches = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    jwksFetches++;
+    const keys = jwksFetches === 1 ? [jwk1] : [jwk1, jwk2];
+    return new Response(JSON.stringify({ keys }), {
+      status: 200,
+      headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600" },
+    });
+  });
+
+  const env = { FIREBASE_PROJECT_NUMBER: "123456789", FIREBASE_APP_IDS: "1:123456789:android:abc" };
+  const token1 = await createSignedAppCheckToken({
+    kid: "kid-1",
+    privateKey: pair1.privateKey,
+    projectNumber: "123456789",
+    appId: "1:123456789:android:abc",
+    nowSeconds: Math.floor(nowMs / 1000),
+  });
+
+  // Concurrent initial requests share a single JWKS fetch
+  const initialResults = await Promise.all([
+    verifyFirebaseAppCheckToken(token1, env),
+    verifyFirebaseAppCheckToken(token1, env),
+  ]);
+  assert.equal(initialResults[0].sub, "1:123456789:android:abc");
+  assert.equal(jwksFetches, 1);
+
+  // Immediately forged unknown kid is throttled by cooldown (no extra fetch)
+  const token2 = await createSignedAppCheckToken({
+    kid: "kid-2",
+    privateKey: pair2.privateKey,
+    projectNumber: "123456789",
+    appId: "1:123456789:android:abc",
+    nowSeconds: Math.floor(nowMs / 1000),
+  });
+  await assert.rejects(verifyFirebaseAppCheckToken(token2, env), /Unknown App Check key/);
+  assert.equal(jwksFetches, 1);
+
+  // After 60s cooldown, rotated kid triggers a single forced JWKS refresh and succeeds
+  nowMs += 61_000;
+  const rotatedResult = await verifyFirebaseAppCheckToken(token2, env);
+  assert.equal(rotatedResult.sub, "1:123456789:android:abc");
+  assert.equal(jwksFetches, 2);
+
+  // Failed forced refresh still enforces cooldown so unknown kids cannot amplify outages
+  nowMs += 61_000;
+  let failedRefreshAttempts = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    failedRefreshAttempts++;
+    return new Response("upstream error", { status: 503 });
+  });
+  const token3 = await createSignedAppCheckToken({
+    kid: "kid-3",
+    privateKey: pair2.privateKey,
+    projectNumber: "123456789",
+    appId: "1:123456789:android:abc",
+    nowSeconds: Math.floor(nowMs / 1000),
+  });
+  await assert.rejects(verifyFirebaseAppCheckToken(token3, env), /App Check keys unavailable/);
+  assert.equal(failedRefreshAttempts, 1);
+
+  await assert.rejects(verifyFirebaseAppCheckToken(token3, env), /Unknown App Check key/);
+  assert.equal(failedRefreshAttempts, 1);
+});
+
+test("handleTokenRefresh does not mask invalid server App Check configuration as 401", async () => {
+  await assert.rejects(
+    handleTokenRefresh(
+      new Request("https://worker.test/api/auth/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken: "any-token" }),
+      }),
+      { APP_CHECK_ENFORCEMENT: "invalid-mode", JWT_SECRET: SECRET },
+    ),
+    /Invalid App Check enforcement mode/,
+  );
 });

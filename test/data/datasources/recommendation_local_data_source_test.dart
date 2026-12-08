@@ -107,5 +107,48 @@ void main() {
       expect(storedData['category'], category);
       expect((storedData['data'] as List).length, 2);
     });
+
+    test('cacheRecommendations skips empty lists', () async {
+      SharedPreferences.setMockInitialValues({});
+
+      await dataSource.cacheRecommendations(category, const []);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(key), isNull);
+      expect(prefs.getString(expiryKey), isNull);
+    });
+
+    test(
+      'getCachedRecommendations clears empty cached list and backwards clock skew',
+      () async {
+        // 1. Empty list cached
+        SharedPreferences.setMockInitialValues({
+          key: jsonEncode({
+            'category': category,
+            'data': <Map<String, dynamic>>[],
+            'cachedAt': DateTime.now().toIso8601String(),
+          }),
+          expiryKey: DateTime.now()
+              .add(const Duration(minutes: 30))
+              .toIso8601String(),
+        });
+        expect(await dataSource.getCachedRecommendations(category), isNull);
+
+        // 2. Backwards clock skew (expiry > 1 hour in the future)
+        SharedPreferences.setMockInitialValues({
+          key: jsonEncode({
+            'category': category,
+            'data': recommendations.map((e) => e.toJson()).toList(),
+            'cachedAt': DateTime.now().toIso8601String(),
+          }),
+          expiryKey: DateTime.now()
+              .add(const Duration(hours: 3))
+              .toIso8601String(),
+        });
+        expect(await dataSource.getCachedRecommendations(category), isNull);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString(key), isNull);
+      },
+    );
   });
 }
