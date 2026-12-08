@@ -13,6 +13,22 @@ class PersistentStorageService {
   // 메모리 데이터 캐시 (파일명 -> JSON 데이터 맵)
   static final Map<String, Map<String, dynamic>> _memoryCache = {};
 
+  // 파일별 쓰기 직렬화 큐 (동시 쓰기로 인한 파일 손상/갱신 유실 방지)
+  static final Map<String, Future<void>> _fileLocks = {};
+
+  Future<T> _runSerialized<T>(String fileName, Future<T> Function() action) {
+    final previous = _fileLocks[fileName] ?? Future<void>.value();
+    final future = previous.then((_) => action());
+    final tail = future.then<void>((_) {}, onError: (_) {});
+    _fileLocks[fileName] = tail;
+    tail.whenComplete(() {
+      if (identical(_fileLocks[fileName], tail)) {
+        _fileLocks.remove(fileName);
+      }
+    });
+    return future;
+  }
+
   Future<String> get _localPath async {
     if (cacheEnabled && _cachedLocalPath != null) {
       return _cachedLocalPath!;
@@ -63,14 +79,17 @@ class PersistentStorageService {
     }
   }
 
-  /// 데이터를 Map 형태로 파일에 저장
+  /// 데이터를 Map 형태로 파일에 안전하게(원자적으로) 저장
   Future<void> _writeData(String fileName, Map<String, dynamic> data) async {
     if (cacheEnabled) {
       _memoryCache[fileName] = Map<String, dynamic>.from(data);
     }
     try {
       final file = await _getLocalFile(fileName);
-      await file.writeAsString(json.encode(data));
+      final encoded = json.encode(data);
+      final tempFile = File('${file.path}.tmp');
+      await tempFile.writeAsString(encoded, flush: true);
+      await tempFile.rename(file.path);
     } catch (e) {
       // 파일 쓰기 실패. 에러 로그 등을 추가할 수 있음
     }
@@ -86,41 +105,49 @@ class PersistentStorageService {
   }
 
   /// 특정 키와 값을 파일에 저장하기
-  Future<void> setValue<T>(String fileName, String key, T value) async {
-    final data = await _readData(fileName);
-    data[key] = value;
-    await _writeData(fileName, data);
+  Future<void> setValue<T>(String fileName, String key, T value) {
+    return _runSerialized(fileName, () async {
+      final data = Map<String, dynamic>.from(await _readData(fileName));
+      data[key] = value;
+      await _writeData(fileName, data);
+    });
   }
 
   /// 여러 키-값 쌍을 한 번의 파일 쓰기로 일괄 저장하기
-  Future<void> setValues(String fileName, Map<String, dynamic> updates) async {
-    if (updates.isEmpty) return;
-    final data = await _readData(fileName);
-    data.addAll(updates);
-    await _writeData(fileName, data);
+  Future<void> setValues(String fileName, Map<String, dynamic> updates) {
+    if (updates.isEmpty) return Future<void>.value();
+    return _runSerialized(fileName, () async {
+      final data = Map<String, dynamic>.from(await _readData(fileName));
+      data.addAll(updates);
+      await _writeData(fileName, data);
+    });
   }
 
   /// 파일에서 특정 키를 삭제하기
-  Future<void> removeValue(String fileName, String key) async {
-    final data = await _readData(fileName);
-    if (data.containsKey(key)) {
-      data.remove(key);
-      await _writeData(fileName, data);
-    }
+  Future<void> removeValue(String fileName, String key) {
+    return _runSerialized(fileName, () async {
+      final data = Map<String, dynamic>.from(await _readData(fileName));
+      if (data.containsKey(key)) {
+        data.remove(key);
+        await _writeData(fileName, data);
+      }
+    });
   }
 
   /// 파일 전체를 삭제하기
-  Future<void> clearFile(String fileName) async {
-    if (cacheEnabled) {
-      _memoryCache.remove(fileName);
-    }
-    try {
-      final file = await _getLocalFile(fileName);
-      if (await file.exists()) {
-        await file.delete();
+  Future<void> clearFile(String fileName) {
+    return _runSerialized(fileName, () async {
+      if (cacheEnabled) {
+        _memoryCache.remove(fileName);
       }
-    } catch (e) {
-      // 파일 삭제 실패
-    }
+      try {
+        final file = await _getLocalFile(fileName);
+        if (await file.exists()) {
+          await file.delete();
+        }
+      } catch (e) {
+        // 파일 삭제 실패
+      }
+    });
   }
 }

@@ -30,8 +30,10 @@ class RecommendationLocalDataSourceImpl
     if (encodedData == null || expiryTimeStr == null) return null;
 
     try {
+      final now = DateTime.now();
       final expiryTime = DateTime.parse(expiryTimeStr);
-      if (DateTime.now().isAfter(expiryTime)) {
+      if (now.isAfter(expiryTime) ||
+          expiryTime.difference(now) > _cacheExpiration) {
         await clearCache(category);
         return null;
       }
@@ -39,6 +41,10 @@ class RecommendationLocalDataSourceImpl
       final decoded = jsonDecode(encodedData);
       if (decoded is Map<String, dynamic> && decoded['category'] == category) {
         final dataList = decoded['data'] as List;
+        if (dataList.isEmpty) {
+          await clearCache(category);
+          return null;
+        }
         return dataList
             .map((item) => FoodRecommendation.fromJson(item))
             .toList();
@@ -56,6 +62,8 @@ class RecommendationLocalDataSourceImpl
     String category,
     List<FoodRecommendation> recommendations,
   ) async {
+    if (recommendations.isEmpty) return;
+
     final prefs = await SharedPreferences.getInstance();
     final key = '$_cacheKeyPrefix$category';
 

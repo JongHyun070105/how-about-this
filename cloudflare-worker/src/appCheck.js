@@ -1,11 +1,21 @@
 const APP_CHECK_JWKS_URL = "https://firebaseappcheck.googleapis.com/v1/jwks";
 const DEFAULT_JWKS_TTL_MS = 6 * 60 * 60 * 1000;
+const JWKS_REFRESH_COOLDOWN_MS = 60 * 1000;
 const JWKS_FETCH_TIMEOUT_MS = 10_000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 let cachedJwks;
 let cachedJwksExpiresAt = 0;
+let lastJwksRefreshAt = 0;
+let inFlightJwksPromise;
+
+export function resetAppCheckJwksCacheForTesting() {
+  cachedJwks = undefined;
+  cachedJwksExpiresAt = 0;
+  lastJwksRefreshAt = 0;
+  inFlightJwksPromise = undefined;
+}
 
 function decodeBase64Url(value) {
   if (typeof value !== "string" || value.length === 0) {
@@ -30,25 +40,47 @@ function cacheTtl(response) {
   return match ? Number(match[1]) * 1000 : DEFAULT_JWKS_TTL_MS;
 }
 
-async function loadJwks(fetcher) {
+async function loadJwks(fetcher, { forceRefresh = false } = {}) {
   const useCache = fetcher === globalThis.fetch;
-  if (useCache && cachedJwks && Date.now() < cachedJwksExpiresAt) {
-    return cachedJwks;
+  const now = Date.now();
+  if (useCache && !forceRefresh && cachedJwks && now < cachedJwksExpiresAt) {
+    return { jwks: cachedJwks, fromCache: true };
+  }
+  if (useCache && forceRefresh && cachedJwks && now - lastJwksRefreshAt < JWKS_REFRESH_COOLDOWN_MS) {
+    return { jwks: cachedJwks, fromCache: true };
+  }
+  if (useCache && inFlightJwksPromise) {
+    return { jwks: await inFlightJwksPromise, fromCache: false };
   }
 
-  const response = await fetcher(APP_CHECK_JWKS_URL, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(JWKS_FETCH_TIMEOUT_MS),
-  });
-  if (!response.ok) throw new Error("App Check keys unavailable");
-  const jwks = await response.json();
-  if (!Array.isArray(jwks?.keys)) throw new Error("Invalid App Check keys");
+  const fetchPromise = (async () => {
+    const response = await fetcher(APP_CHECK_JWKS_URL, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(JWKS_FETCH_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error("App Check keys unavailable");
+    const jwks = await response.json();
+    if (!Array.isArray(jwks?.keys)) throw new Error("Invalid App Check keys");
+
+    if (useCache) {
+      const refreshedAt = Date.now();
+      cachedJwks = jwks;
+      cachedJwksExpiresAt = refreshedAt + cacheTtl(response);
+      lastJwksRefreshAt = refreshedAt;
+    }
+    return jwks;
+  })();
 
   if (useCache) {
-    cachedJwks = jwks;
-    cachedJwksExpiresAt = Date.now() + cacheTtl(response);
+    inFlightJwksPromise = fetchPromise;
   }
-  return jwks;
+  try {
+    return { jwks: await fetchPromise, fromCache: false };
+  } finally {
+    if (useCache && inFlightJwksPromise === fetchPromise) {
+      inFlightJwksPromise = undefined;
+    }
+  }
 }
 
 export async function verifyFirebaseAppCheckToken(token, env, fetcher = globalThis.fetch) {
@@ -70,8 +102,12 @@ export async function verifyFirebaseAppCheckToken(token, env, fetcher = globalTh
     throw new Error("Invalid App Check header");
   }
 
-  const jwks = await loadJwks(fetcher);
-  const jwk = jwks.keys.find((key) => key.kid === header.kid && key.kty === "RSA");
+  const { jwks, fromCache } = await loadJwks(fetcher);
+  let jwk = jwks.keys.find((key) => key.kid === header.kid && key.kty === "RSA");
+  if (!jwk && fromCache) {
+    const refreshed = await loadJwks(fetcher, { forceRefresh: true });
+    jwk = refreshed.jwks.keys.find((key) => key.kid === header.kid && key.kty === "RSA");
+  }
   if (!jwk) throw new Error("Unknown App Check key");
   const publicKey = await crypto.subtle.importKey(
     "jwk",

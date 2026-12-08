@@ -51,30 +51,36 @@ export async function handleTokenGeneration(request, env) {
 }
 
 export async function handleTokenRefresh(request, env) {
+  const appCheck = await assessAppCheckRequest(request, env);
+  if (!appCheck.accepted) {
+    return jsonResponse({ error: "Valid app attestation required" }, 401, CORS_HEADERS);
+  }
+  let refreshToken;
   try {
-    const appCheck = await assessAppCheckRequest(request, env);
-    if (!appCheck.accepted) {
-      return jsonResponse({ error: "Valid app attestation required" }, 401, CORS_HEADERS);
-    }
-    const refreshToken = validateRefreshRequest(await readJsonWithLimit(request, MAX_AUTH_REQUEST_BYTES));
-    const decoded = await verifyJWT(refreshToken, env.JWT_SECRET, { expectedType: "refresh" });
-    if (decoded.appId && appCheck.appId && decoded.appId !== appCheck.appId) {
-      return jsonResponse({ error: "App attestation mismatch" }, 401, CORS_HEADERS);
-    }
-    const payload = {
-      deviceId: decoded.deviceId,
-      deviceHash: decoded.deviceHash,
-      appId: appCheck.appId || decoded.appId,
-      attestation: appCheck.verified ? "verified" : decoded.attestation,
-      jti: generateUUID(),
-      type: "access",
-    };
-    const newAccessToken = await generateJWT(payload, env.JWT_SECRET, JWT_EXPIRES_IN);
-    return jsonResponse({ accessToken: newAccessToken, expiresIn: JWT_EXPIRES_IN, tokenType: "Bearer" }, 200, CORS_HEADERS);
+    refreshToken = validateRefreshRequest(await readJsonWithLimit(request, MAX_AUTH_REQUEST_BYTES));
   } catch (error) {
     if (error instanceof RequestValidationError) return jsonResponse({ error: error.message }, error.status, CORS_HEADERS);
+    throw error;
+  }
+  let decoded;
+  try {
+    decoded = await verifyJWT(refreshToken, env.JWT_SECRET, { expectedType: "refresh" });
+  } catch {
     return jsonResponse({ error: "Invalid refresh token", message: "Please re-authenticate" }, 401, CORS_HEADERS);
   }
+  if (decoded.appId && appCheck.appId && decoded.appId !== appCheck.appId) {
+    return jsonResponse({ error: "App attestation mismatch" }, 401, CORS_HEADERS);
+  }
+  const payload = {
+    deviceId: decoded.deviceId,
+    deviceHash: decoded.deviceHash,
+    appId: appCheck.appId || decoded.appId,
+    attestation: appCheck.verified ? "verified" : decoded.attestation,
+    jti: generateUUID(),
+    type: "access",
+  };
+  const newAccessToken = await generateJWT(payload, env.JWT_SECRET, JWT_EXPIRES_IN);
+  return jsonResponse({ accessToken: newAccessToken, expiresIn: JWT_EXPIRES_IN, tokenType: "Bearer" }, 200, CORS_HEADERS);
 }
 
 export async function handleGeminiProxy(request, env) {

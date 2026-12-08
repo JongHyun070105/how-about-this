@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -342,6 +343,74 @@ void main() {
           'https://my-proxy.workers.dev/api/gemini-proxy',
         );
       });
+    });
+
+    group('analyzeFoodImage', () {
+      test(
+        'parts가 비어있어도 RangeError 없이 ParsingException을 던지고 정상 응답은 음식명을 반환한다',
+        () async {
+          final tempDir = await Directory.systemTemp.createTemp(
+            'api_proxy_vision_test_',
+          );
+          final imageFile = File('${tempDir.path}/sample.jpg')
+            ..writeAsBytesSync([1, 2, 3, 4]);
+          addTearDown(() async {
+            ApiProxyService.clearImageCache();
+            if (await tempDir.exists()) {
+              await tempDir.delete(recursive: true);
+            }
+          });
+
+          final emptyPartsClient = http_testing.MockClient((request) async {
+            return http.Response(
+              jsonEncode({
+                'candidates': [
+                  {
+                    'content': {'parts': <Map<String, dynamic>>[]},
+                  },
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          });
+          final emptyService = ApiProxyService(
+            emptyPartsClient,
+            'https://test-proxy.example.com',
+            tokenProvider: () async => 'token',
+          );
+          await expectLater(
+            emptyService.analyzeFoodImage(imageFile),
+            throwsA(isA<ParsingException>()),
+          );
+
+          final okClient = http_testing.MockClient((request) async {
+            return http.Response.bytes(
+              utf8.encode(
+                jsonEncode({
+                  'candidates': [
+                    {
+                      'content': {
+                        'parts': [
+                          {'text': '  김치찌개  '},
+                        ],
+                      },
+                    },
+                  ],
+                }),
+              ),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          });
+          final okService = ApiProxyService(
+            okClient,
+            'https://test-proxy.example.com',
+            tokenProvider: () async => 'token',
+          );
+          expect(await okService.analyzeFoodImage(imageFile), '김치찌개');
+        },
+      );
     });
   });
 }

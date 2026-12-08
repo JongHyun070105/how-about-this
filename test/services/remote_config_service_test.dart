@@ -145,5 +145,34 @@ void main() {
         expect(fakeRemoteConfig.fetchAndActivateCalled, isFalse);
       },
     );
+
+    test('원격 값이 0 이하이거나 미초기화 상태이면 안전한 양수 기본값으로 폴백한다', () {
+      fakeRemoteConfig.mockSetValue(
+        RemoteConfigService.keyReviewCooldownDays,
+        0,
+      );
+      fakeRemoteConfig.mockSetValue(
+        RemoteConfigService.keyMaxDailyAiReviews,
+        -1,
+      );
+      fakeRemoteConfig.mockSetValue(
+        RemoteConfigService.keyMaxDailyRecommendations,
+        0,
+      );
+      fakeRemoteConfig.mockSetValue(
+        RemoteConfigService.keyReviewTargetRecommendationCount,
+        0,
+      );
+      fakeRemoteConfig.mockSetValue(
+        RemoteConfigService.keyReviewTargetGenerationCount,
+        -5,
+      );
+
+      expect(remoteConfigService.reviewCooldownDays, equals(14));
+      expect(remoteConfigService.maxDailyAiReviews, equals(5));
+      expect(remoteConfigService.maxDailyRecommendations, equals(40));
+      expect(remoteConfigService.reviewTargetRecommendationCount, equals(10));
+      expect(remoteConfigService.reviewTargetGenerationCount, equals(3));
+    });
   });
 }

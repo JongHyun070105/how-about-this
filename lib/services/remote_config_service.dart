@@ -25,15 +25,22 @@ class RemoteConfigService {
   static const String keyReviewTargetGenerationCount =
       'review_target_generation_count';
 
+  static const int _defaultReviewCooldownDays = 14;
+  static const int _defaultMaxDailyAiReviews = 5;
+  static const int _defaultMaxDailyRecommendations = 40;
+  static const int _defaultReviewTargetRecommendationCount = 10;
+  static const int _defaultReviewTargetGenerationCount = 3;
+
   Future<void> initialize() async {
     try {
       // 1. 기본값(Defaults) 설정
       await _remoteConfig.setDefaults(const {
-        keyReviewCooldownDays: 14,
-        keyMaxDailyAiReviews: 5,
-        keyMaxDailyRecommendations: 40,
-        keyReviewTargetRecommendationCount: 10,
-        keyReviewTargetGenerationCount: 3,
+        keyReviewCooldownDays: _defaultReviewCooldownDays,
+        keyMaxDailyAiReviews: _defaultMaxDailyAiReviews,
+        keyMaxDailyRecommendations: _defaultMaxDailyRecommendations,
+        keyReviewTargetRecommendationCount:
+            _defaultReviewTargetRecommendationCount,
+        keyReviewTargetGenerationCount: _defaultReviewTargetGenerationCount,
       });
 
       // 2. 개발 모드에서는 더 짧은 주기로 패치하도록 설정
@@ -59,12 +66,25 @@ class RemoteConfigService {
     }
   }
 
-  int get reviewCooldownDays => _remoteConfig.getInt(keyReviewCooldownDays);
-  int get maxDailyAiReviews => _remoteConfig.getInt(keyMaxDailyAiReviews);
-  int get maxDailyRecommendations =>
-      _remoteConfig.getInt(keyMaxDailyRecommendations);
-  int get reviewTargetRecommendationCount =>
-      _remoteConfig.getInt(keyReviewTargetRecommendationCount);
-  int get reviewTargetGenerationCount =>
-      _remoteConfig.getInt(keyReviewTargetGenerationCount);
+  int _getPositiveInt(String key, int fallback) {
+    final value = _remoteConfig.getInt(key);
+    return value > 0 ? value : fallback;
+  }
+
+  int get reviewCooldownDays =>
+      _getPositiveInt(keyReviewCooldownDays, _defaultReviewCooldownDays);
+  int get maxDailyAiReviews =>
+      _getPositiveInt(keyMaxDailyAiReviews, _defaultMaxDailyAiReviews);
+  int get maxDailyRecommendations => _getPositiveInt(
+    keyMaxDailyRecommendations,
+    _defaultMaxDailyRecommendations,
+  );
+  int get reviewTargetRecommendationCount => _getPositiveInt(
+    keyReviewTargetRecommendationCount,
+    _defaultReviewTargetRecommendationCount,
+  );
+  int get reviewTargetGenerationCount => _getPositiveInt(
+    keyReviewTargetGenerationCount,
+    _defaultReviewTargetGenerationCount,
+  );
 }
