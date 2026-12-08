@@ -52,6 +52,9 @@ async function loadJwks(fetcher, { forceRefresh = false } = {}) {
   if (useCache && inFlightJwksPromise) {
     return { jwks: await inFlightJwksPromise, fromCache: false };
   }
+  if (useCache && forceRefresh && cachedJwks) {
+    lastJwksRefreshAt = now;
+  }
 
   const fetchPromise = (async () => {
     const response = await fetcher(APP_CHECK_JWKS_URL, {

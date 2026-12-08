@@ -348,6 +348,26 @@ test("App Check JWKS refreshes on rotated kid after cooldown and throttles forge
   const rotatedResult = await verifyFirebaseAppCheckToken(token2, env);
   assert.equal(rotatedResult.sub, "1:123456789:android:abc");
   assert.equal(jwksFetches, 2);
+
+  // Failed forced refresh still enforces cooldown so unknown kids cannot amplify outages
+  nowMs += 61_000;
+  let failedRefreshAttempts = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    failedRefreshAttempts++;
+    return new Response("upstream error", { status: 503 });
+  });
+  const token3 = await createSignedAppCheckToken({
+    kid: "kid-3",
+    privateKey: pair2.privateKey,
+    projectNumber: "123456789",
+    appId: "1:123456789:android:abc",
+    nowSeconds: Math.floor(nowMs / 1000),
+  });
+  await assert.rejects(verifyFirebaseAppCheckToken(token3, env), /App Check keys unavailable/);
+  assert.equal(failedRefreshAttempts, 1);
+
+  await assert.rejects(verifyFirebaseAppCheckToken(token3, env), /Unknown App Check key/);
+  assert.equal(failedRefreshAttempts, 1);
 });
 
 test("handleTokenRefresh does not mask invalid server App Check configuration as 401", async () => {
