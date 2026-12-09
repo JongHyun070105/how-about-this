@@ -46,23 +46,23 @@
   "languages": [
     {
       "name": "Dart",
-      "bytes": 851578,
-      "share": 0.9041795494699647
+      "bytes": 861090,
+      "share": 0.8992496592920585
     },
     {
       "name": "JavaScript",
-      "bytes": 82191,
-      "share": 0.08726789718673553
+      "bytes": 88420,
+      "share": 0.09233837911786667
     },
     {
       "name": "Java",
       "bytes": 3428,
-      "share": 0.003639745854851862
+      "share": 0.0035799136351057107
     },
     {
       "name": "Ruby",
       "bytes": 1853,
-      "share": 0.0019674588882848602
+      "share": 0.0019351166761525328
     }
   ],
   "latestRelease": {
@@ -72,10 +72,10 @@
   "lastCommitAt": "2026-12-08T14:14:17Z",
   "ci": {
     "workflow": "cicd.yml",
-    "status": "in_progress",
-    "conclusion": null
+    "status": "completed",
+    "conclusion": "success"
   },
-  "generatedAt": "2026-12-08T14:16:10.439Z",
+  "generatedAt": "2026-12-09T16:29:14.574Z",
   "configuration": {
     "themes": [
       "coral-day",
