@@ -297,5 +297,89 @@ void main() {
 
       expect(find.text('배민 앱'), findsOneWidget);
     });
+
+    testWidgets(
+      'Android에서 market 스킴 실행 실패 시 Play Store 웹 URL로 폴백하고 모두 실패하면 스낵바를 표시한다',
+      (WidgetTester tester) async {
+        final attemptedUris = <String>[];
+        DeliveryAppLauncher.mockClipboardSetter = (data) {};
+        DeliveryAppLauncher.mockCanLaunchUrl = (uri) async => false;
+        DeliveryAppLauncher.mockUrlLauncher = (uri, mode) async {
+          attemptedUris.add(uri.toString());
+          return false;
+        };
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () => DeliveryAppLauncher.launch(
+                    context,
+                    mockRestaurant,
+                    currentLat: null,
+                    currentLng: null,
+                    showDeliveryAppDialog: () async => 'baemin',
+                  ),
+                  child: const Text('실행'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byType(ElevatedButton));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('앱 열기'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Play Store 열기'));
+        await tester.pumpAndSettle();
+
+        expect(attemptedUris, [
+          'market://details?id=com.sampleapp',
+          'https://play.google.com/store/apps/details?id=com.sampleapp',
+        ]);
+        expect(find.text('Play Store를 열 수 없습니다'), findsOneWidget);
+      },
+    );
+
+    testWidgets('카카오맵 앱 실행이 false를 반환하면 웹 URL로 폴백하고 웹도 실패하면 스낵바를 표시한다', (
+      WidgetTester tester,
+    ) async {
+      final attemptedUris = <String>[];
+      DeliveryAppLauncher.mockCanLaunchUrl = (uri) async => true;
+      DeliveryAppLauncher.mockUrlLauncher = (uri, mode) async {
+        attemptedUris.add(uri.toString());
+        return false;
+      };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => DeliveryAppLauncher.launch(
+                  context,
+                  mockRestaurant,
+                  currentLat: 37.5,
+                  currentLng: 127.0,
+                  showDeliveryAppDialog: () async => 'kakao_map',
+                ),
+                child: const Text('실행'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byType(ElevatedButton));
+      await tester.pumpAndSettle();
+
+      expect(attemptedUris.length, 2);
+      expect(attemptedUris[0], startsWith('kakaomap://route?'));
+      expect(attemptedUris[1], startsWith('https://map.kakao.com/link/to/'));
+      expect(find.text('카카오맵을 실행할 수 없습니다.'), findsOneWidget);
+    });
   });
 }

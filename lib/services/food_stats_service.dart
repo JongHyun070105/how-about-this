@@ -58,10 +58,13 @@ abstract class FoodStatsService {
     final sorted = [...history]
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-    final latestCategory = sorted.first.category;
+    final latestCategory = sorted.first.category.isNotEmpty
+        ? sorted.first.category
+        : '기타';
     int streak = 0;
     for (final entry in sorted) {
-      if (entry.category == latestCategory) {
+      final entryCategory = entry.category.isNotEmpty ? entry.category : '기타';
+      if (entryCategory == latestCategory) {
         streak++;
       } else {
         break;

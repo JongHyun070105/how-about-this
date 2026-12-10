@@ -85,12 +85,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         );
       },
     ).then((result) {
-      if (result != null) {
-        setState(() {
-          _sortOption = result['sortOption'];
-          _ratingFilter = result['ratingFilter'];
-        });
-      }
+      if (!mounted || result == null) return;
+      setState(() {
+        _sortOption = result['sortOption'];
+        _ratingFilter = result['ratingFilter'];
+      });
     });
   }
 
@@ -267,9 +266,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                                         .clamp(8.0, 16.0),
                               ),
                               child: AnimatedContainer(
-                                duration: Duration(
-                                  milliseconds: 300 + (index * 50),
-                                ),
+                                duration: const Duration(milliseconds: 300),
                                 curve: Curves.easeOutCubic,
                                 child: HistoryCard(entry: entry),
                               ),

@@ -212,6 +212,25 @@ void main() {
       final result = FoodInsightService.getRecentStreak(history);
       expect(result, isNull);
     });
+
+    test('빈 카테고리가 연속되면 기타로 정규화하여 반환한다', () {
+      final now = DateTime.now();
+      final history = [
+        createEntry(
+          category: '',
+          createdAt: now.subtract(const Duration(hours: 1)),
+        ),
+        createEntry(
+          category: '기타',
+          createdAt: now.subtract(const Duration(hours: 2)),
+        ),
+      ];
+
+      final result = FoodInsightService.getRecentStreak(history);
+      expect(result, isNotNull);
+      expect(result!['category'], '기타');
+      expect(result['count'], 2);
+    });
   });
 
   group('getAverageRatings', () {

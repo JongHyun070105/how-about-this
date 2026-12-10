@@ -37,6 +37,7 @@ class _RestaurantSearchScreenState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _searchRestaurants();
     });
     _loadBannerAd();
@@ -54,7 +55,13 @@ class _RestaurantSearchScreenState
         },
         onAdFailedToLoad: (ad, error) {
           ad.dispose();
-          LoggerService.e(
+          if (identical(_bannerAd, ad)) {
+            _bannerAd = null;
+            if (mounted && _isBannerAdLoaded) {
+              setState(() => _isBannerAdLoaded = false);
+            }
+          }
+          LoggerService.w(
             'Ad load failed (code=${error.code} message=${error.message})',
           );
         },

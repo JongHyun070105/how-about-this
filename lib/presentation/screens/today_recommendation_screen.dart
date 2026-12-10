@@ -6,6 +6,7 @@ import 'package:review_ai/core/utils/logger_service.dart';
 import 'package:review_ai/data/models/food_recommendation.dart';
 import 'package:review_ai/presentation/providers/app_providers.dart';
 import 'package:review_ai/presentation/providers/food_providers.dart';
+import 'package:review_ai/presentation/providers/location_providers.dart';
 import 'package:review_ai/presentation/viewmodels/today_recommendation_viewmodel.dart';
 import 'package:review_ai/presentation/widgets/common/app_dialogs.dart';
 import 'package:review_ai/presentation/widgets/history/dialogs/food_recommendation_dialog.dart';
@@ -15,7 +16,6 @@ import 'package:review_ai/services/recommendation_service.dart';
 import 'package:review_ai/services/user_preference_service.dart';
 import 'package:review_ai/presentation/viewmodels/weather_viewmodel.dart';
 import 'package:review_ai/utils/responsive.dart';
-import 'package:review_ai/services/location_service.dart';
 
 class TodayRecommendationScreen extends ConsumerStatefulWidget {
   const TodayRecommendationScreen({super.key});
@@ -47,7 +47,7 @@ class _TodayRecommendationScreenState
   Future<void> _requestPermissionsIfNeeded() async {
     if (!mounted) return;
     try {
-      await LocationService().requestLocationPermission();
+      await ref.read(locationServiceProvider).requestLocationPermission();
     } catch (error, stackTrace) {
       LoggerService.e('Location permission request failed', error, stackTrace);
     }
@@ -161,9 +161,10 @@ class _TodayRecommendationScreenState
           .toSet()
           .toList();
 
-      final weatherState = ref.read(weatherViewModelProvider);
-
       final analysis = await UserPreferenceService.analyzeUserPreferences();
+      if (!mounted || !context.mounted) return;
+
+      final weatherState = ref.read(weatherViewModelProvider);
       final resultTuple = RecommendationService.pickSmartFood(
         foods,
         recentFoods,
@@ -172,8 +173,6 @@ class _TodayRecommendationScreenState
       );
 
       ref.read(selectedFoodProvider.notifier).state = resultTuple.food;
-
-      if (!context.mounted) return;
 
       final result = await showDialog<dynamic>(
         context: context,
@@ -220,7 +219,8 @@ class _TodayRecommendationScreenState
       final hasReachedLimit = await usageTrackingService
           .hasReachedTotalRecommendationLimit();
 
-      if (hasReachedLimit && context.mounted) {
+      if (!context.mounted) return;
+      if (hasReachedLimit) {
         showAppDialog(
           context,
           title: '일일 추천 한도 초과',

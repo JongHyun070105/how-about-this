@@ -22,11 +22,13 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
   final PageController _pageController = PageController();
   int? selectedReviewIndex;
   List<String> _cachedReviews = [];
+  bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final reviewState = ref.read(reviewProvider);
       setState(() {
         _cachedReviews = List<String>.from(reviewState.generatedReviews);
@@ -153,7 +155,7 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
               ),
               SizedBox(height: responsive.verticalSpacing() * 2.5),
               ReviewActionButton(
-                isEnabled: selectedReviewIndex != null,
+                isEnabled: selectedReviewIndex != null && !_isSaving,
                 responsive: responsive,
                 onPressed: () => _saveSelectedReview(context, responsive),
               ),
@@ -245,7 +247,8 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
     BuildContext context,
     Responsive responsive,
   ) async {
-    if (selectedReviewIndex == null) return;
+    if (selectedReviewIndex == null || _isSaving) return;
+    setState(() => _isSaving = true);
     try {
       final reviewState = ref.read(reviewProvider);
       final selectedReviewText = _cachedReviews[selectedReviewIndex!];
@@ -256,6 +259,7 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
       if (category.isEmpty || category == '기타') {
         category = await FoodInsightService.inferCategory(foodName);
       }
+      if (!mounted) return;
 
       final newEntry = ReviewHistoryEntry(
         foodName: foodName,
@@ -287,8 +291,8 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
       );
 
       await Future.delayed(const Duration(milliseconds: 500));
-      ref.read(reviewProvider.notifier).reset();
       if (!context.mounted) return;
+      ref.read(reviewProvider.notifier).reset();
       Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (e) {
       if (!context.mounted) return;
@@ -297,6 +301,10 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
         title: '오류',
         message: '저장 중 오류가 발생했습니다. 다시 시도해주세요.',
       );
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
     }
   }
 
@@ -310,6 +318,7 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
       builder: (dialogContext) =>
           EditReviewDialog(index: index, currentReview: currentReview),
     ).then((_) {
+      if (!mounted) return;
       final reviewState = ref.read(reviewProvider);
       if (reviewState.generatedReviews.isNotEmpty &&
           index < reviewState.generatedReviews.length) {
