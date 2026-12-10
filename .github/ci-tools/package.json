@@ -2,7 +2,7 @@
   "name": "reviewai-ci-tools",
   "private": true,
   "devDependencies": {
-    "firebase-tools": "15.38.1"
+    "firebase-tools": "15.39.0"
   },
   "overrides": {
     "@opentelemetry/core": "^2.8.0",
