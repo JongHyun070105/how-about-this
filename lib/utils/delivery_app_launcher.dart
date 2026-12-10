@@ -176,7 +176,28 @@ abstract class DeliveryAppLauncher {
         : 'market://details?id=${appInfo.packageName}';
 
     try {
-      await _launch(Uri.parse(storeUrl), mode: LaunchMode.externalApplication);
+      var launched = await _launch(
+        Uri.parse(storeUrl),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && !isIOS) {
+        launched = await _launch(
+          Uri.parse(
+            'https://play.google.com/store/apps/details?id=${appInfo.packageName}',
+          ),
+          mode: LaunchMode.externalApplication,
+        );
+      }
+      if (!launched && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isIOS ? 'App Store를 열 수 없습니다' : 'Play Store를 열 수 없습니다',
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -224,10 +245,23 @@ abstract class DeliveryAppLauncher {
       }
 
       final uri = Uri.parse(appScheme);
+      var launched = false;
       if (await _canLaunch(uri)) {
-        await _launch(uri, mode: LaunchMode.externalApplication);
-      } else {
-        await _launch(Uri.parse(webUrl), mode: LaunchMode.externalApplication);
+        launched = await _launch(uri, mode: LaunchMode.externalApplication);
+      }
+      if (!launched) {
+        launched = await _launch(
+          Uri.parse(webUrl),
+          mode: LaunchMode.externalApplication,
+        );
+      }
+      if (!launched && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('카카오맵을 실행할 수 없습니다.'),
+            backgroundColor: Colors.red,
+          ),
+        );
       }
     } catch (_) {
       if (context.mounted) {
