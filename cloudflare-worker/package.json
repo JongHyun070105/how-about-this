@@ -12,7 +12,7 @@
     "benchmark": "node benchmark/hot-paths.js"
   },
   "devDependencies": {
-    "wrangler": "^4.172.1"
+    "wrangler": "^4.173.1"
   },
   "overrides": {
     "ws": "^8.23.1"

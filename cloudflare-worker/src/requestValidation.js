@@ -106,6 +106,9 @@ function normalizePart(part) {
   if (typeof image.data !== "string" || image.data.length === 0 || image.data.length > MAX_IMAGE_BASE64_CHARS) {
     throw new RequestValidationError("Image data is too large or empty");
   }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(image.data) || image.data.length % 4 !== 0) {
+    throw new RequestValidationError("Image data must be valid base64");
+  }
   return { inline_data: { mime_type: mimeType, data: image.data } };
 }
 
@@ -123,9 +126,13 @@ function normalizeGenerationConfig(config) {
     throw new RequestValidationError("maxOutputTokens is out of range");
   }
 
+  const topK = boundedNumber(source.topK, "topK", 1, 100, undefined);
+  if (topK !== undefined && !Number.isInteger(topK)) {
+    throw new RequestValidationError("topK must be an integer");
+  }
   const normalized = {
     temperature: boundedNumber(source.temperature, "temperature", 0, 2, undefined),
-    topK: boundedNumber(source.topK, "topK", 1, 100, undefined),
+    topK,
     topP: boundedNumber(source.topP, "topP", 0, 1, undefined),
     maxOutputTokens,
   };
