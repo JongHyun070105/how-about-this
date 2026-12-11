@@ -10,10 +10,8 @@ import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.Arrays;
 
 public class SecurityChannel implements MethodCallHandler {
     private static final String CHANNEL = "security_channel";
@@ -49,40 +47,45 @@ public class SecurityChannel implements MethodCallHandler {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
                 packageInfo = context.getPackageManager()
                     .getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
-                
+
                 android.content.pm.SigningInfo signingInfo = packageInfo.signingInfo;
-                if (signingInfo.hasMultipleSigners()) {
-                    for (Signature signature : signingInfo.getApkContentsSigners()) {
-                        if (checkSignature(signature)) return true;
-                    }
-                } else {
-                    for (Signature signature : signingInfo.getSigningCertificateHistory()) {
-                        if (checkSignature(signature)) return true;
-                    }
+                if (signingInfo == null) {
+                    return false;
+                }
+                Signature[] signers = signingInfo.hasMultipleSigners()
+                    ? signingInfo.getApkContentsSigners()
+                    : signingInfo.getSigningCertificateHistory();
+                if (signers == null) {
+                    return false;
+                }
+                for (Signature signature : signers) {
+                    if (signature != null && checkSignature(signature)) return true;
                 }
             } else {
                 packageInfo = context.getPackageManager()
                     .getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNATURES);
 
+                if (packageInfo.signatures == null) {
+                    return false;
+                }
                 for (Signature signature : packageInfo.signatures) {
-                    if (checkSignature(signature)) return true;
+                    if (signature != null && checkSignature(signature)) return true;
                 }
             }
-        } catch (PackageManager.NameNotFoundException | NoSuchAlgorithmException e) {
-            e.printStackTrace();
+        } catch (PackageManager.NameNotFoundException | NoSuchAlgorithmException | IllegalArgumentException e) {
             return false;
         }
         return false;
     }
 
     private boolean checkSignature(Signature signature) throws NoSuchAlgorithmException {
-        String signatureHash = getSHA256Hash(signature.toByteArray());
-        return EXPECTED_SIGNATURE_HASH.equals(signatureHash);
+        byte[] actualHash = getSHA256Bytes(signature.toByteArray());
+        byte[] expectedHash = Base64.decode(EXPECTED_SIGNATURE_HASH, Base64.NO_WRAP);
+        return MessageDigest.isEqual(expectedHash, actualHash);
     }
 
-    private String getSHA256Hash(byte[] bytes) throws NoSuchAlgorithmException {
+    private byte[] getSHA256Bytes(byte[] bytes) throws NoSuchAlgorithmException {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        byte[] hash = digest.digest(bytes);
-        return Base64.encodeToString(hash, Base64.NO_WRAP);
+        return digest.digest(bytes);
     }
 }

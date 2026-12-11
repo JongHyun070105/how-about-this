@@ -8,6 +8,31 @@ import 'package:review_ai/services/user_preference_service.dart';
 /// 음식 추천 프롬프트와 리뷰 생성 프롬프트를 구성합니다.
 /// [ApiProxyService]에서 분리하여 단일 책임 원칙을 준수합니다.
 class PromptBuilder {
+  static final RegExp _controlCharsRegex = RegExp(r'[\x00-\x1F\x7F]+');
+  static final RegExp _multiSpaceRegex = RegExp(r'\s{2,}');
+
+  /// 프롬프트 인젝션 및 제어문자 오염 방어를 위한 입력 정제
+  static String sanitizePromptInput(String input, {int maxLength = 100}) {
+    final cleaned = input
+        .replaceAll('```', '')
+        .replaceAll(_controlCharsRegex, ' ')
+        .replaceAll(_multiSpaceRegex, ' ')
+        .trim();
+    return cleaned.characters.take(maxLength).toString();
+  }
+
+  static List<String> _sanitizePromptList(
+    Iterable<String> items, {
+    int maxItems = 20,
+    int maxLength = 40,
+  }) {
+    return items
+        .map((item) => sanitizePromptInput(item, maxLength: maxLength))
+        .where((item) => item.isNotEmpty)
+        .take(maxItems)
+        .toList();
+  }
+
   /// 별점을 텍스트로 변환
   static String getRatingText(double rating) {
     if (rating >= 4.5) return '매우좋음';
@@ -23,8 +48,16 @@ class PromptBuilder {
     required String category,
     required List<String> recentFoods,
   }) async {
+    final sanitizedCategory = sanitizePromptInput(category, maxLength: 30);
     final analysis = await UserPreferenceService.analyzeUserPreferences();
-    final dislikedFoods = analysis.dislikedFoods;
+    final preferredFoods = _sanitizePromptList(analysis.preferredFoods);
+    final dislikedFoods = _sanitizePromptList(analysis.dislikedFoods);
+    final preferredCategories = _sanitizePromptList(
+      analysis.preferredCategories,
+      maxItems: 10,
+      maxLength: 30,
+    );
+    final sanitizedRecentFoods = _sanitizePromptList(recentFoods);
 
     const basePrompt = '''
 당신은 음식을 무엇을 먹을지 고민하는 사용자를 위한 개인화된 음식 추천 시스템입니다.
@@ -34,10 +67,10 @@ class PromptBuilder {
 
     String preferenceInfo = '';
 
-    if (analysis.preferredFoods.isNotEmpty) {
+    if (preferredFoods.isNotEmpty) {
       preferenceInfo +=
           '''
-- 자주 좋아요를 누른 음식들: ${analysis.preferredFoods.join(', ')}
+- 자주 좋아요를 누른 음식들: ${preferredFoods.join(', ')}
 ''';
       preferenceInfo += '''- 이런 음식들과 비슷한 맛이나 스타일의 음식을 우선 추천해주세요.
 ''';
@@ -52,22 +85,22 @@ class PromptBuilder {
 ''';
     }
 
-    if (analysis.preferredCategories.isNotEmpty && category == '상관없음') {
+    if (preferredCategories.isNotEmpty && sanitizedCategory == '상관없음') {
       preferenceInfo +=
           '''
-- 선호하는 카테고리: ${analysis.preferredCategories.join(', ')}
+- 선호하는 카테고리: ${preferredCategories.join(', ')}
 ''';
       preferenceInfo += '''- 가능하면 선호 카테고리에서 더 많이 추천해주세요.
 ''';
     }
 
-    final recentFoodsText = recentFoods.isEmpty
+    final recentFoodsText = sanitizedRecentFoods.isEmpty
         ? '''최근에 먹은 음식이 없습니다.'''
-        : '''최근에 먹은 음식들: ${recentFoods.join(', ')} (이것들은 제외해주세요)''';
+        : '''최근에 먹은 음식들: ${sanitizedRecentFoods.join(', ')} (이것들은 제외해주세요)''';
 
-    final categoryRule = _getCategoryRule(category);
+    final categoryRule = _getCategoryRule(sanitizedCategory);
 
-    final examples = _getCategoryExamples(category);
+    final examples = _getCategoryExamples(sanitizedCategory);
 
     return '''
 $basePrompt
@@ -151,10 +184,11 @@ $examples
     File? foodImage,
   }) {
     // 줄바꿈 및 제어 문자 제거, 최대 100자 제한 (프롬프트 인젝션 및 오염 방어)
-    final sanitizedFoodName = foodName
-        .replaceAll(RegExp(r'[\r\n\t]+'), ' ')
-        .trim();
-    final truncatedFoodName = sanitizedFoodName.characters.take(100).toString();
+    final truncatedFoodName = sanitizePromptInput(foodName, maxLength: 100);
+    final sanitizedReviewStyle = sanitizePromptInput(
+      reviewStyle,
+      maxLength: 30,
+    );
 
     String foodNameDescription = truncatedFoodName;
     if (truncatedFoodName.contains('아시아 음식')) {
@@ -172,7 +206,7 @@ $examples
 - 맛: ${getRatingText(tasteRating)}
 - 양: ${getRatingText(portionRating)}
 - 가격: ${getRatingText(priceRating)}
-- 리뷰 스타일: $reviewStyle
+- 리뷰 스타일: $sanitizedReviewStyle
 
 ${foodImage != null ? '''
 **이미지 기준 우선**: 이미지의 실제 음식과 입력된 음식명이 다르면 이미지를 우선하여 리뷰하세요.

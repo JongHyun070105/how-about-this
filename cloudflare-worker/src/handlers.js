@@ -13,6 +13,11 @@ import { assessAppCheckRequest } from "./appCheck.js";
 const JWT_EXPIRES_IN = 3600;
 const REFRESH_TOKEN_EXPIRES_IN = 7 * 24 * 3600;
 const UNVERIFIED_REFRESH_TOKEN_EXPIRES_IN = 24 * 3600;
+const NO_STORE_HEADERS = {
+  ...CORS_HEADERS,
+  "Cache-Control": "no-store",
+  "Pragma": "no-cache",
+};
 const UPSTREAM_FETCH_TIMEOUT_MS = 10_000;
 const KAKAO_CATEGORY_CODES = new Set([
   "MT1", "CS2", "PS3", "SC4", "AC5", "PK6", "OL7", "SW8",
@@ -47,7 +52,7 @@ export async function handleTokenGeneration(request, env) {
     env.JWT_SECRET,
     refreshExpiresIn,
   );
-  return jsonResponse({ accessToken, refreshToken, expiresIn: JWT_EXPIRES_IN, tokenType: "Bearer" }, 200, CORS_HEADERS);
+  return jsonResponse({ accessToken, refreshToken, expiresIn: JWT_EXPIRES_IN, tokenType: "Bearer" }, 200, NO_STORE_HEADERS);
 }
 
 export async function handleTokenRefresh(request, env) {
@@ -74,13 +79,13 @@ export async function handleTokenRefresh(request, env) {
   const payload = {
     deviceId: decoded.deviceId,
     deviceHash: decoded.deviceHash,
-    appId: appCheck.appId || decoded.appId,
-    attestation: appCheck.verified ? "verified" : decoded.attestation,
+    appId: appCheck.verified ? appCheck.appId : undefined,
+    attestation: appCheck.verified ? "verified" : "unverified",
     jti: generateUUID(),
     type: "access",
   };
   const newAccessToken = await generateJWT(payload, env.JWT_SECRET, JWT_EXPIRES_IN);
-  return jsonResponse({ accessToken: newAccessToken, expiresIn: JWT_EXPIRES_IN, tokenType: "Bearer" }, 200, CORS_HEADERS);
+  return jsonResponse({ accessToken: newAccessToken, expiresIn: JWT_EXPIRES_IN, tokenType: "Bearer" }, 200, NO_STORE_HEADERS);
 }
 
 export async function handleGeminiProxy(request, env) {
@@ -248,7 +253,7 @@ export function handleConfig(env) {
       android: { rewarded: env.ADMOB_ANDROID_REWARDED || "", banner: env.ADMOB_ANDROID_BANNER || "" },
     },
     firebase: { apiKeyAndroid: env.FIREBASE_API_KEY_ANDROID || "", apiKeyIos: env.FIREBASE_API_KEY_IOS || "" },
-  }, 200, CORS_HEADERS);
+  }, 200, NO_STORE_HEADERS);
 }
 
 export async function handleServerTime(request, env) {

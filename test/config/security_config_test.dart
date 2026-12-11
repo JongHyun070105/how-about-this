@@ -31,12 +31,27 @@ void main() {
     });
 
     group('에러 메시지 새니타이즈', () {
-      test('API 키 패턴이 숨겨짐', () {
-        final sanitized = SecurityConfig.sanitizeErrorMessage(
-          'Error with key=AIzaSyBfNotry0ovUtyRgFhbkTGAu2KH8-RV4lU',
-        );
-        // 실제 API 키 패턴이 치환되는지 확인
-        expect(sanitized, isA<String>());
+      test('Google API 키, JWT, 인증 헤더, 파일 경로가 모두 마스킹됨', () {
+        const fakeJwt =
+            'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
+        const fakeGoogleKey = 'AIzaSyBfNotry0ovUtyRgFhbkTGAu2KH8-RV4lU';
+        const raw =
+            'Failed key=$fakeGoogleKey auth=Bearer $fakeJwt kakao=KakaoAK secretkey12345 '
+            'header x-goog-api-key: mysecret123456789012345 '
+            'refresh_token=tok_secret_value_123456789 '
+            'file=/data/user/0/com.jonghyun.reviewai_flutter/app_flutter/user_preferences.json';
+
+        final sanitized = SecurityConfig.sanitizeErrorMessage(raw);
+
+        expect(sanitized, isNot(contains(fakeGoogleKey)));
+        expect(sanitized, isNot(contains(fakeJwt)));
+        expect(sanitized, isNot(contains('secretkey12345')));
+        expect(sanitized, isNot(contains('mysecret123456789012345')));
+        expect(sanitized, isNot(contains('tok_secret_value_123456789')));
+        expect(sanitized, isNot(contains('user_preferences.json')));
+        expect(sanitized, contains('API_KEY_HIDDEN'));
+        expect(sanitized, contains('TOKEN_HIDDEN'));
+        expect(sanitized, contains('PATH_HIDDEN/'));
       });
     });
 

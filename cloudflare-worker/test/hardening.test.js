@@ -5,7 +5,8 @@ import { RateLimiter } from "../src/RateLimiter.js";
 import { resetAppCheckJwksCacheForTesting, verifyFirebaseAppCheckToken } from "../src/appCheck.js";
 import worker from "../src/index.js";
 import { generateJWT, jsonResponse, verifyJWT } from "../src/utils.js";
-import { handleFoodInsight, handleKakaoLocalProxy, handleTokenRefresh, handleWeatherProxy } from "../src/handlers.js";
+import { handleConfig, handleFoodInsight, handleKakaoLocalProxy, handleTokenGeneration, handleTokenRefresh, handleWeatherProxy } from "../src/handlers.js";
+import { normalizeGeminiRequest } from "../src/requestValidation.js";
 
 const SECRET = "hardening-test-secret-not-a-credential";
 const limitRequest = () => new Request("https://limiter.test/", {
@@ -381,5 +382,74 @@ test("handleTokenRefresh does not mask invalid server App Check configuration as
       { APP_CHECK_ENFORCEMENT: "invalid-mode", JWT_SECRET: SECRET },
     ),
     /Invalid App Check enforcement mode/,
+  );
+});
+
+test("handleTokenRefresh does not inherit verified attestation without fresh App Check and sets no-store headers", async () => {
+  const refreshToken = await generateJWT(
+    {
+      deviceId: "device-1",
+      deviceHash: "hash-1",
+      appId: "1:123456789:android:abc",
+      attestation: "verified",
+      type: "refresh",
+    },
+    SECRET,
+    3600,
+  );
+
+  const refreshRes = await handleTokenRefresh(
+    new Request("https://worker.test/api/auth/refresh", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    }),
+    { APP_CHECK_ENFORCEMENT: "monitor", JWT_SECRET: SECRET },
+  );
+  assert.equal(refreshRes.status, 200);
+  assert.equal(refreshRes.headers.get("Cache-Control"), "no-store");
+  assert.equal(refreshRes.headers.get("Pragma"), "no-cache");
+
+  const { accessToken } = await refreshRes.json();
+  const payload = await verifyJWT(accessToken, SECRET, { expectedType: "access" });
+  assert.equal(payload.attestation, "unverified");
+  assert.equal(payload.appId, undefined);
+
+  const tokenRes = await handleTokenGeneration(
+    new Request("https://worker.test/api/auth/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ deviceId: "device-1", appVersion: "1.15.0", deviceInfo: "android" }),
+    }),
+    { APP_CHECK_ENFORCEMENT: "off", JWT_SECRET: SECRET, MIN_APP_VERSION: "1.0.0" },
+  );
+  assert.equal(tokenRes.status, 200);
+  assert.equal(tokenRes.headers.get("Cache-Control"), "no-store");
+
+  const configRes = handleConfig({});
+  assert.equal(configRes.status, 200);
+  assert.equal(configRes.headers.get("Cache-Control"), "no-store");
+});
+
+test("normalizeGeminiRequest rejects non-integer topK and invalid base64 image payloads", () => {
+  assert.throws(
+    () => normalizeGeminiRequest({
+      endpoint: "generateContent",
+      requestBody: {
+        contents: [{ parts: [{ text: "hello" }] }],
+        generationConfig: { topK: 10.5 },
+      },
+    }),
+    /topK must be an integer/,
+  );
+
+  assert.throws(
+    () => normalizeGeminiRequest({
+      endpoint: "generateContent",
+      requestBody: {
+        contents: [{ parts: [{ inline_data: { mime_type: "image/jpeg", data: "not valid base64!!!" } }] }],
+      },
+    }),
+    /valid base64/,
   );
 });

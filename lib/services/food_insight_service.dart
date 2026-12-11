@@ -5,6 +5,7 @@ import 'package:review_ai/data/constants/food_category_data.dart';
 import 'package:review_ai/presentation/providers/review_provider.dart';
 import 'package:review_ai/services/api_proxy_service.dart';
 import 'package:review_ai/services/food_stats_service.dart';
+import 'package:review_ai/services/prompt_builder.dart';
 import 'package:review_ai/utils/gemini_response_parser.dart';
 import 'package:review_ai/core/utils/logger_service.dart';
 
@@ -107,10 +108,14 @@ class FoodInsightService {
     try {
       final apiService = ApiProxyService(client, ApiConfig.proxyUrl);
       final categories = _cachedCategories;
+      final sanitizedFoodName = PromptBuilder.sanitizePromptInput(
+        foodName,
+        maxLength: 80,
+      );
 
       final prompt =
           '다음 음식명이 어떤 카테고리에 해당하는지 분류해주세요.\n'
-          '음식명: $foodName\n'
+          '음식명: $sanitizedFoodName\n'
           '카테고리 목록: ${categories.join(', ')}\n'
           '반드시 위 카테고리 목록 중 하나만 정확히 출력하세요. 다른 설명은 하지 마세요.';
 
