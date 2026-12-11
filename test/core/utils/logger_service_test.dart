@@ -74,6 +74,9 @@ void main() {
     test('디버그 모드에서는 Crashlytics로 전송하지 않는다', () {
       LoggerService.debugModeOverride = true;
 
+      LoggerService.d('debug d');
+      LoggerService.i('debug i');
+      LoggerService.w('debug w');
       LoggerService.e('debug error');
       LoggerService.f('debug fatal');
 
