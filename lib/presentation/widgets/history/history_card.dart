@@ -51,7 +51,8 @@ class HistoryCard extends ConsumerWidget {
                     _buildTagChip(
                       '${FoodInsightService.categoryEmojis[entry.category] ?? '🍽️'} ${entry.category}',
                       FoodInsightService.categoryColors[entry.category] ??
-                          Theme.of(context).chipTheme.backgroundColor!,
+                          Theme.of(context).chipTheme.backgroundColor ??
+                          Theme.of(context).colorScheme.surfaceContainerHighest,
                       Theme.of(context).brightness == Brightness.dark
                           ? Colors.white
                           : Colors.black87,
@@ -180,7 +181,7 @@ class HistoryCard extends ConsumerWidget {
                         ),
                         onPressed: () {
                           final allReviewsText = entry.generatedReviews.join(
-                            '\\n\\n',
+                            '\n\n',
                           );
                           Clipboard.setData(
                             ClipboardData(text: allReviewsText),

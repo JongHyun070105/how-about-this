@@ -22,6 +22,7 @@ class FoodInsightCard extends StatefulWidget {
 class _FoodInsightCardState extends State<FoodInsightCard> {
   AiInsightResult? _aiInsight;
   bool _isLoadingAi = true;
+  int _requestGeneration = 0;
 
   @override
   void initState() {
@@ -32,6 +33,12 @@ class _FoodInsightCardState extends State<FoodInsightCard> {
   @override
   void didUpdateWidget(covariant FoodInsightCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.history.isEmpty) {
+      _requestGeneration++;
+      _aiInsight = null;
+      _isLoadingAi = false;
+      return;
+    }
     final newSummary = _summaryKey(widget.history);
     final oldSummary = _summaryKey(oldWidget.history);
     if (newSummary != oldSummary) {
@@ -48,18 +55,19 @@ class _FoodInsightCardState extends State<FoodInsightCard> {
   Future<void> _loadAiInsight() async {
     if (widget.history.isEmpty) return;
 
+    final generation = ++_requestGeneration;
     setState(() => _isLoadingAi = true);
 
     try {
       final result = await AiFoodInsightService().getInsight(widget.history);
-      if (mounted) {
+      if (mounted && generation == _requestGeneration) {
         setState(() {
           _aiInsight = result;
           _isLoadingAi = false;
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && generation == _requestGeneration) {
         setState(() {
           _aiInsight = AiInsightResult(
             message: FoodInsightService.generateInsightMessage(widget.history),

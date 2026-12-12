@@ -62,7 +62,9 @@ class _FoodRecommendationDialogState
 
   void _startRouletteAnimation() {
     final allFoods = widget.foods.map((f) => f.name).toList()..shuffle();
-    final spinnerFoods = allFoods.take(5).toList();
+    final spinnerFoods = allFoods.isNotEmpty
+        ? allFoods.take(5).toList()
+        : [widget.recommended.name];
     int spinnerIndex = 0;
 
     _rouletteController.addListener(() {
