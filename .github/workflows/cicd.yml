@@ -53,7 +53,7 @@ jobs:
             cloudflare-worker/package-lock.json
             .github/ci-tools/package-lock.json
       - name: Setup Ruby
-        uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
         with:
           ruby-version: '3.3'
           bundler-cache: true
@@ -195,7 +195,7 @@ jobs:
           fi
       - name: Setup Ruby
         if: github.ref == 'refs/heads/main'
-        uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
         with:
           ruby-version: '3.3'
           bundler-cache: true
