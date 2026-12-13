@@ -149,7 +149,7 @@ class TodayRecommendationBody extends ConsumerWidget {
         ),
         itemCount: foodCategories.length,
         itemBuilder: (context, index) =>
-            _buildCategoryItem(context, ref, foodCategories[index], index),
+            _buildCategoryItem(context, ref, foodCategories[index]),
       ),
     );
   }
@@ -158,10 +158,9 @@ class TodayRecommendationBody extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     FoodCategory category,
-    int index,
   ) {
     return AnimatedContainer(
-      duration: Duration(milliseconds: 300 + (index * 100)),
+      duration: const Duration(milliseconds: 300),
       curve: Curves.easeOutBack,
       child: CategoryCard(
         category: category,
@@ -179,23 +178,23 @@ class TodayRecommendationBody extends ConsumerWidget {
     if (isLoading) return;
 
     final connected = await NetworkUtils.checkInternetConnectivity();
+    if (!context.mounted) return;
     if (!connected) {
-      if (context.mounted) {
-        showAppDialog(
-          context,
-          title: '네트워크 오류',
-          message: '인터넷 연결을 확인해주세요.',
-          isError: true,
-        );
-      }
+      showAppDialog(
+        context,
+        title: '네트워크 오류',
+        message: '인터넷 연결을 확인해주세요.',
+        isError: true,
+      );
       return;
     }
 
     final usageTrackingService = ref.read(usageTrackingServiceProvider);
     final hasReachedLimit = await usageTrackingService
         .hasReachedTotalRecommendationLimit();
+    if (!context.mounted) return;
 
-    if (hasReachedLimit && context.mounted) {
+    if (hasReachedLimit) {
       showAppDialog(
         context,
         title: '일일 추천 한도 초과',
@@ -204,17 +203,25 @@ class TodayRecommendationBody extends ConsumerWidget {
       return;
     }
 
-    await usageTrackingService.incrementTotalRecommendationCount();
-
-    if (context.mounted) {
-      onStartLoadingRotation();
-      unawaited(
-        ref
-            .read(todayRecommendationViewModelProvider.notifier)
-            .handleCategoryTap(context, category, onShowRecommendationDialog)
-            .whenComplete(onStopLoadingRotation),
+    final incremented = await usageTrackingService
+        .incrementTotalRecommendationCount();
+    if (!context.mounted) return;
+    if (!incremented) {
+      showAppDialog(
+        context,
+        title: '일일 추천 한도 초과',
+        message: '오늘의 음식 추천 한도에 도달했습니다. 내일 다시 이용해주세요!',
       );
+      return;
     }
+
+    onStartLoadingRotation();
+    unawaited(
+      ref
+          .read(todayRecommendationViewModelProvider.notifier)
+          .handleCategoryTap(context, category, onShowRecommendationDialog)
+          .whenComplete(onStopLoadingRotation),
+    );
   }
 
   // _buildBottomBannerAd is replaced by BannerAdWidget

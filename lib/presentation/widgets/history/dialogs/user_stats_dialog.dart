@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:review_ai/core/utils/logger_service.dart';
 import 'package:review_ai/presentation/providers/app_providers.dart';
 import 'package:review_ai/presentation/providers/food_providers.dart';
 import 'package:review_ai/presentation/providers/review_provider.dart';
@@ -27,11 +28,13 @@ class _UserStatsDialogState extends ConsumerState<UserStatsDialog> {
   Map<String, dynamic>? _stats;
   int _remainingRecommendations = 0;
   int _remainingReviews = 0;
+  int _maxRecommendations = defaultMaxRecommendations;
+  int _maxReviews = defaultMaxReviews;
   bool _isLoading = true;
   String? _errorMessage;
 
-  static const int maxRecommendations = 40;
-  static const int maxReviews = 5;
+  static const int defaultMaxRecommendations = 40;
+  static const int defaultMaxReviews = 5;
   static const int maxPages = 2;
 
   @override
@@ -43,24 +46,42 @@ class _UserStatsDialogState extends ConsumerState<UserStatsDialog> {
 
   Future<void> _loadUserStats() async {
     try {
-      final loadedStats = await RecommendationService.getUserStats();
       final usageTrackingService = ref.read(usageTrackingServiceProvider);
+      final remoteConfig = ref.read(remoteConfigServiceProvider);
+      final loadedStats = await RecommendationService.getUserStats();
+      if (!mounted) return;
       final remainingRecs = await usageTrackingService
           .getRemainingRecommendationCount();
+      if (!mounted) return;
       final remainingRev = await usageTrackingService.getRemainingReviewCount();
+      if (!mounted) return;
 
-      if (mounted) {
-        setState(() {
-          _stats = loadedStats;
-          _remainingRecommendations = remainingRecs;
-          _remainingReviews = remainingRev;
-          _isLoading = false;
-        });
+      var maxRecs = defaultMaxRecommendations;
+      var maxRev = defaultMaxReviews;
+      try {
+        maxRecs = remoteConfig.maxDailyRecommendations;
+        maxRev = remoteConfig.maxDailyAiReviews;
+      } catch (e, stackTrace) {
+        LoggerService.w(
+          'Failed to read Remote Config limits; using defaults',
+          e,
+          stackTrace,
+        );
       }
-    } catch (e) {
+
+      setState(() {
+        _stats = loadedStats;
+        _remainingRecommendations = remainingRecs;
+        _remainingReviews = remainingRev;
+        _maxRecommendations = maxRecs;
+        _maxReviews = maxRev;
+        _isLoading = false;
+      });
+    } catch (e, stackTrace) {
+      LoggerService.e('Failed to load user stats', e, stackTrace);
       if (mounted) {
         setState(() {
-          _errorMessage = '통계를 불러오는데 실패했습니다: $e';
+          _errorMessage = '통계를 불러오는데 실패했습니다.\n잠시 후 다시 시도해주세요.';
           _isLoading = false;
         });
       }
@@ -122,8 +143,8 @@ class _UserStatsDialogState extends ConsumerState<UserStatsDialog> {
                     stats: _stats!,
                     remainingRecommendations: _remainingRecommendations,
                     remainingReviews: _remainingReviews,
-                    maxRecommendations: maxRecommendations,
-                    maxReviews: maxReviews,
+                    maxRecommendations: _maxRecommendations,
+                    maxReviews: _maxReviews,
                     history: ref.watch(reviewHistoryProvider),
                   ),
                   CategoryPageWidget(

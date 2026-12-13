@@ -95,24 +95,29 @@ class _EditReviewDialogState extends ConsumerState<EditReviewDialog> {
         ),
         TextButton(
           onPressed: () {
-            final newReview = _editController.text;
-            if (newReview.isNotEmpty) {
-              final reviewState = ref.read(reviewProvider);
-              final updatedReviews = List<String>.from(
-                reviewState.generatedReviews,
-              );
-              updatedReviews[widget.index] = newReview;
-              ref
-                  .read(reviewProvider.notifier)
-                  .setGeneratedReviews(updatedReviews);
-              Navigator.of(context).pop();
-            } else {
+            final newReview = _editController.text.trim();
+            if (newReview.isEmpty) {
               showAppDialog(
                 context,
                 title: '알림',
                 message: '리뷰 내용은 비워둘 수 없습니다.',
               );
+              return;
             }
+
+            final reviewState = ref.read(reviewProvider);
+            final updatedReviews = List<String>.from(
+              reviewState.generatedReviews,
+            );
+            if (widget.index < 0 || widget.index >= updatedReviews.length) {
+              Navigator.of(context).pop();
+              return;
+            }
+            updatedReviews[widget.index] = newReview;
+            ref
+                .read(reviewProvider.notifier)
+                .setGeneratedReviews(updatedReviews);
+            Navigator.of(context).pop();
           },
           child: Text(
             '저장',
