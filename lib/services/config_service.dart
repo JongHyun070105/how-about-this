@@ -64,15 +64,17 @@ class ConfigService {
       if (cachedData != null && cachedTime != null) {
         final cacheAge = _nowMs() - cachedTime;
         if (cacheAge >= 0 && cacheAge < _cacheExpiry.inMilliseconds) {
-          final decodedCache = jsonDecode(cachedData);
-          // firebase 블록이 없다면 구버전 캐시이므로 무시하고 다시 가져옴
-          if (decodedCache['firebase'] != null) {
+          final decodedCache = _decodeConfigMap(cachedData);
+          // firebase 블록이 없다면 구버전/손상 캐시이므로 무시하고 다시 가져옴
+          if (decodedCache != null && decodedCache['firebase'] != null) {
             _cachedConfig = decodedCache;
             _cachedConfigTimeMs = cachedTime;
             LoggerService.i('Loaded AdMob config from local cache');
             return _cachedConfig!;
           } else {
-            LoggerService.w('Cache ignored: missing firebase config');
+            LoggerService.w(
+              'Cache ignored: invalid or missing firebase config',
+            );
           }
         }
       }
@@ -85,17 +87,20 @@ class ConfigService {
 
       if (response.statusCode == 200) {
         final responseBody = utf8.decode(response.bodyBytes);
-        final config = jsonDecode(responseBody);
+        final config = _decodeConfigMap(responseBody);
+        if (config != null) {
+          // 캐시 저장
+          final fetchedAt = _nowMs();
+          await prefs.setString(_cacheKey, responseBody);
+          await prefs.setInt(_cacheTimeKey, fetchedAt);
 
-        // 캐시 저장
-        final fetchedAt = _nowMs();
-        await prefs.setString(_cacheKey, responseBody);
-        await prefs.setInt(_cacheTimeKey, fetchedAt);
-
-        _cachedConfig = config;
-        _cachedConfigTimeMs = fetchedAt;
-        LoggerService.d('AdMob config fetched and cached');
-        return config;
+          _cachedConfig = config;
+          _cachedConfigTimeMs = fetchedAt;
+          LoggerService.d('AdMob config fetched and cached');
+          return config;
+        }
+        LoggerService.w('ConfigService fallback: invalid JSON object response');
+        return _fallbackConfig(prefs);
       }
 
       // 서버가 설정 엔드포인트를 거부하거나 아직 제공하지 않는 경우는
@@ -123,11 +128,24 @@ class ConfigService {
     }
   }
 
+  static Map<String, dynamic>? _decodeConfigMap(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Map<String, dynamic> _fallbackConfig(SharedPreferences prefs) {
     final cachedData = prefs.getString(_cacheKey);
     if (cachedData != null) {
-      LoggerService.i('Using expired config cache as fallback');
-      return jsonDecode(cachedData);
+      final decoded = _decodeConfigMap(cachedData);
+      if (decoded != null) {
+        LoggerService.i('Using expired config cache as fallback');
+        return decoded;
+      }
+      LoggerService.w('Ignoring corrupted config cache during fallback');
     }
 
     LoggerService.i('Using default config fallback');

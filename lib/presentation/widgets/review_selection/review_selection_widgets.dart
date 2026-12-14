@@ -19,30 +19,39 @@ class ReviewPageIndicator extends StatelessWidget {
   Widget build(BuildContext context) {
     if (count == 0) return const SizedBox.shrink();
 
-    return Semantics(
-      label:
-          '총 $count개의 리뷰 중 현재 ${(controller.hasClients ? controller.page?.round() ?? 0 : 0) + 1}번째 리뷰',
-      child: Container(
-        padding: EdgeInsets.all(responsive.horizontalPadding() * 0.2),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(
-            responsive.isTablet ? 25.0 : 20.0,
-          ),
-        ),
-        child: SmoothPageIndicator(
-          controller: controller,
-          count: count,
-          effect: WormEffect(
-            dotColor: Theme.of(context).dividerColor,
-            activeDotColor: Theme.of(context).primaryColor,
-            dotHeight: responsive.iconSize() * 0.5,
-            dotWidth: responsive.iconSize() * 0.5,
-            spacing: responsive.iconSize() * 0.4,
-            radius: responsive.iconSize() * 0.5,
-          ),
+    final indicator = Container(
+      padding: EdgeInsets.all(responsive.horizontalPadding() * 0.2),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(responsive.isTablet ? 25.0 : 20.0),
+      ),
+      child: SmoothPageIndicator(
+        controller: controller,
+        count: count,
+        effect: WormEffect(
+          dotColor: Theme.of(context).dividerColor,
+          activeDotColor: Theme.of(context).primaryColor,
+          dotHeight: responsive.iconSize() * 0.5,
+          dotWidth: responsive.iconSize() * 0.5,
+          spacing: responsive.iconSize() * 0.4,
+          radius: responsive.iconSize() * 0.5,
         ),
       ),
+    );
+
+    return AnimatedBuilder(
+      animation: controller,
+      child: indicator,
+      builder: (context, child) {
+        final pageIndex = controller.positions.length == 1
+            ? (controller.page?.round() ?? controller.initialPage)
+            : controller.initialPage;
+        final clampedIndex = pageIndex.clamp(0, count - 1);
+        return Semantics(
+          label: '총 $count개의 리뷰 중 현재 ${clampedIndex + 1}번째 리뷰',
+          child: child,
+        );
+      },
     );
   }
 }

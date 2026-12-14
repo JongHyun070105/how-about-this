@@ -63,9 +63,12 @@ class AppUpdateService {
 
       if (response.statusCode == 200) {
         final jsonResponse = json.decode(response.body);
-        final latestVersion = jsonResponse['latest_version'] as String?;
+        if (jsonResponse is! Map<String, dynamic>) {
+          return null;
+        }
+        final latestVersion = jsonResponse['latest_version'];
 
-        if (latestVersion == null) {
+        if (latestVersion is! String) {
           return null; // 최신 버전을 파싱할 수 없음
         }
 
@@ -155,17 +158,21 @@ class AppUpdateService {
         LoggerService.d(
           'AppUpdateService: Update available. Starting flexible update.',
         );
-        if (mockStartFlexibleUpdate != null) {
-          await mockStartFlexibleUpdate!();
-        } else {
-          await InAppUpdate.startFlexibleUpdate();
-        }
+        final updateResult = mockStartFlexibleUpdate != null
+            ? await mockStartFlexibleUpdate!()
+            : await InAppUpdate.startFlexibleUpdate();
 
-        // 다운로드 완료 시 설치 유도
-        if (mockCompleteFlexibleUpdate != null) {
-          await mockCompleteFlexibleUpdate!();
+        // 다운로드가 성공한 경우에만 설치 유도
+        if (updateResult == AppUpdateResult.success) {
+          if (mockCompleteFlexibleUpdate != null) {
+            await mockCompleteFlexibleUpdate!();
+          } else {
+            await InAppUpdate.completeFlexibleUpdate();
+          }
         } else {
-          await InAppUpdate.completeFlexibleUpdate();
+          LoggerService.d(
+            'AppUpdateService: Flexible update did not complete ($updateResult).',
+          );
         }
       } else {
         LoggerService.d('AppUpdateService: No in-app update available.');
