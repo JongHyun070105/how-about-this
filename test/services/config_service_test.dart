@@ -225,6 +225,38 @@ void main() {
       expect(config['adMob'], isNotNull);
       expect(config['adMob']['ios']['rewarded'], equals(''));
     });
+
+    test('서버가 JSON 객체가 아닌 응답을 반환하면 캐시에 저장하지 않고 폴백한다', () async {
+      SharedPreferences.setMockInitialValues({});
+      await ConfigService.clearCache();
+
+      ConfigService.mockClient = MockClient((request) async {
+        return http.Response('["unexpected"]', 200);
+      });
+
+      final config = await ConfigService.getAdMobConfig();
+      expect(config['adMob']['ios']['rewarded'], equals(''));
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('remote_config_cache'), isNull);
+    });
+
+    test('손상된 로컬 캐시는 무시하고 서버 실패 시 기본 설정으로 안전하게 폴백한다', () async {
+      final initialTime = DateTime.now().millisecondsSinceEpoch;
+      SharedPreferences.setMockInitialValues({
+        'remote_config_cache': '{not-valid-json',
+        'remote_config_cache_time': initialTime,
+      });
+      ConfigService.mockTimeMs =
+          initialTime + const Duration(hours: 1).inMilliseconds;
+
+      ConfigService.mockClient = MockClient((request) async {
+        return http.Response('Service Unavailable', 503);
+      });
+
+      final config = await ConfigService.getAdMobConfig();
+      expect(config['adMob']['android']['banner'], equals(''));
+    });
   });
 
   group('ConfigService - 개별 플랫폼 파라미터 파싱 검증 테스트', () {

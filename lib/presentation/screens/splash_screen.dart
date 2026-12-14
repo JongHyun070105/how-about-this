@@ -173,12 +173,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   }
 
   void _updateNotificationMessages() {
+    if (!mounted) return;
+    final history = ref.read(reviewHistoryProvider);
+    if (history.isEmpty) return;
     Future.microtask(() async {
       try {
-        final history = ref.read(reviewHistoryProvider);
-        if (history.isNotEmpty) {
-          await NotificationService().updatePersonalizedMessages(history);
-        }
+        await NotificationService().updatePersonalizedMessages(history);
       } catch (e) {
         LoggerService.e('Notification update failed: $e');
       }

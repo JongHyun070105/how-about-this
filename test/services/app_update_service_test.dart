@@ -219,6 +219,52 @@ void main() {
       expect(completeFlexibleCalled, isTrue);
     });
 
+    test('Android 플랫폼에서 사용자가 Flexible 업데이트를 거부하면 설치 완료를 호출하지 않는다', () async {
+      final service = AppUpdateService();
+      AppUpdateService.setMockIsAndroid(true);
+
+      bool startFlexibleCalled = false;
+      bool completeFlexibleCalled = false;
+
+      AppUpdateService.mockCheckForUpdate = () async {
+        return FakeAppUpdateInfo(
+          updateAvailability: UpdateAvailability.updateAvailable,
+        );
+      };
+      AppUpdateService.mockStartFlexibleUpdate = () async {
+        startFlexibleCalled = true;
+        return AppUpdateResult.userDeniedUpdate;
+      };
+      AppUpdateService.mockCompleteFlexibleUpdate = () async {
+        completeFlexibleCalled = true;
+      };
+
+      await service.checkForInAppUpdate();
+
+      expect(startFlexibleCalled, isTrue);
+      expect(completeFlexibleCalled, isFalse);
+    });
+
+    test('응답 JSON이 객체가 아니거나 latest_version이 문자열이 아니면 null을 반환한다', () async {
+      AppUpdateService.setMockCurrentVersion('1.0.0');
+
+      final listClient = MockClient((request) async {
+        return http.Response(json.encode(['1.2.0']), 200);
+      });
+      expect(
+        await AppUpdateService(client: listClient).isUpdateAvailable(),
+        isNull,
+      );
+
+      final nonStringClient = MockClient((request) async {
+        return http.Response(json.encode({'latest_version': 123}), 200);
+      });
+      expect(
+        await AppUpdateService(client: nonStringClient).isUpdateAvailable(),
+        isNull,
+      );
+    });
+
     test('Android 플랫폼에서 인앱 업데이트 조회 중 예외 발생 시 에러 핸들링 검증', () async {
       final service = AppUpdateService();
       AppUpdateService.setMockIsAndroid(true);
