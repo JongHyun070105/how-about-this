@@ -19,6 +19,7 @@ enum WeatherCondition {
 
 class WeatherService {
   final http.Client _client;
+  final bool _ownsClient;
 
   @visibleForTesting
   double Function(double, double, double, double)? mockDistanceBetween;
@@ -38,10 +39,22 @@ class WeatherService {
   static const Duration _cacheDuration = Duration(minutes: 15);
   static const double _distanceThresholdMeters = 500.0;
 
-  WeatherService({http.Client? client}) : _client = client ?? http.Client();
+  WeatherService({http.Client? client})
+    : _client = client ?? http.Client(),
+      _ownsClient = client == null;
 
   /// 현재 날씨를 가져옵니다 (로컬 캐싱 적용).
   Future<WeatherCondition> getCurrentWeather(double lat, double lng) async {
+    if (!lat.isFinite ||
+        !lng.isFinite ||
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180) {
+      LoggerService.w('WeatherService: Invalid coordinates provided');
+      return WeatherCondition.unknown;
+    }
+
     // 1. 캐시가 존재하고 유효한지 확인 (15분 이내 & 500m 이내 동일 위치)
     if (_isCacheValid(lat, lng)) {
       LoggerService.d(
@@ -71,10 +84,8 @@ class WeatherService {
           .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
-        final data =
-            json.decode(utf8.decode(response.bodyBytes))
-                as Map<String, dynamic>?;
-        if (data != null && data['weather'] is List) {
+        final data = json.decode(utf8.decode(response.bodyBytes));
+        if (data is Map<String, dynamic> && data['weather'] is List) {
           final weatherList = data['weather'] as List;
           if (weatherList.isNotEmpty && weatherList[0] is Map) {
             final mainVal = weatherList[0]['main'];
@@ -82,11 +93,13 @@ class WeatherService {
               final main = mainVal.toString().toLowerCase();
               final condition = _mapWeatherCondition(main);
 
-              // 날씨 캐시 업데이트
-              _cachedCondition = condition;
-              _cachedAt = _now;
-              _cachedLat = lat;
-              _cachedLng = lng;
+              // 유효한 날씨 상태만 캐시 업데이트
+              if (condition != WeatherCondition.unknown) {
+                _cachedCondition = condition;
+                _cachedAt = _now;
+                _cachedLat = lat;
+                _cachedLng = lng;
+              }
 
               return condition;
             }
@@ -94,9 +107,7 @@ class WeatherService {
         }
         LoggerService.w('WeatherService: Unexpected weather response format');
       } else {
-        LoggerService.e(
-          'Weather API Error: ${response.statusCode} - ${response.body}',
-        );
+        LoggerService.e('Weather API Error: ${response.statusCode}');
       }
     } catch (e, stack) {
       LoggerService.e('Weather Service Error: $e', e, stack);
@@ -139,9 +150,11 @@ class WeatherService {
     _cachedLng = null;
   }
 
-  /// 클라이언트 자원 해제
+  /// 클라이언트 자원 해제 (직접 생성한 클라이언트만 종료)
   void dispose() {
-    _client.close();
+    if (_ownsClient) {
+      _client.close();
+    }
   }
 
   WeatherCondition _mapWeatherCondition(String main) {

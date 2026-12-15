@@ -187,5 +187,95 @@ void main() {
       await service.getCurrentWeather(37.5665, 126.9780);
       expect(apiCallCount, equals(2));
     });
+
+    test('유효하지 않은 좌표는 API를 호출하지 않고 unknown을 반환해야 함', () async {
+      int apiCallCount = 0;
+      final mockClient = MockClient((request) async {
+        apiCallCount++;
+        return http.Response(jsonEncode(mockWeatherResponse), 200);
+      });
+
+      final service = WeatherService(client: mockClient);
+      expect(
+        await service.getCurrentWeather(double.nan, 126.9780),
+        equals(WeatherCondition.unknown),
+      );
+      expect(
+        await service.getCurrentWeather(95.0, 126.9780),
+        equals(WeatherCondition.unknown),
+      );
+      expect(
+        await service.getCurrentWeather(37.5665, 181.0),
+        equals(WeatherCondition.unknown),
+      );
+      expect(apiCallCount, equals(0));
+    });
+
+    test('JSON 객체가 아닌 응답을 안전하게 처리하고 unknown 상태는 캐싱하지 않아야 함', () async {
+      int apiCallCount = 0;
+      final mockClient = MockClient((request) async {
+        apiCallCount++;
+        if (apiCallCount == 1) {
+          return http.Response('["not-an-object"]', 200);
+        }
+        if (apiCallCount == 2) {
+          return http.Response(
+            jsonEncode({
+              'weather': [
+                {'main': 'unexpected_value'},
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode(mockWeatherResponse), 200);
+      });
+
+      final service = WeatherService(client: mockClient);
+      service.mockDistanceBetween = (lat1, lng1, lat2, lng2) => 0.0;
+
+      expect(
+        await service.getCurrentWeather(37.5665, 126.9780),
+        equals(WeatherCondition.unknown),
+      );
+      expect(
+        await service.getCurrentWeather(37.5665, 126.9780),
+        equals(WeatherCondition.unknown),
+      );
+      expect(
+        await service.getCurrentWeather(37.5665, 126.9780),
+        equals(WeatherCondition.rain),
+      );
+      expect(apiCallCount, equals(3));
+    });
+
+    test('dispose()는 외부에서 주입된 클라이언트를 닫지 않고 자체 생성 클라이언트만 종료해야 함', () {
+      var externalClosed = false;
+      final trackingClient = _TrackingClient(() => externalClosed = true);
+      final injectedService = WeatherService(client: trackingClient);
+
+      injectedService.dispose();
+      expect(externalClosed, isFalse);
+
+      final ownedService = WeatherService();
+      expect(() => ownedService.dispose(), returnsNormally);
+    });
   });
+}
+
+class _TrackingClient extends http.BaseClient {
+  final void Function() _onClose;
+
+  _TrackingClient(this._onClose);
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    throw UnimplementedError();
+  }
+
+  @override
+  void close() {
+    _onClose();
+    super.close();
+  }
 }

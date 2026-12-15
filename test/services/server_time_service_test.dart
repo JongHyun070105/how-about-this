@@ -315,5 +315,27 @@ void main() {
         DateTime.utc(2026, 10, 24),
       );
     });
+
+    test('응답 JSON이 객체가 아니거나 필드가 유효하지 않으면 로컬 시각으로 안전 폴백한다', () async {
+      final fallbackTime = DateTime.utc(2026, 12, 15, 12, 0);
+      ServerTimeService.setClockForTesting(() => fallbackTime);
+      ServerTimeService.setClientForTesting(
+        MockClient((request) async => http.Response('["bad-payload"]', 200)),
+      );
+
+      expect(await ServerTimeService.getServerTime(), fallbackTime);
+
+      ServerTimeService.clearCache();
+      ServerTimeService.setClientForTesting(
+        MockClient(
+          (request) async => http.Response(
+            json.encode({'serverTime': 12345, 'timestamp': 'invalid'}),
+            200,
+          ),
+        ),
+      );
+
+      expect(await ServerTimeService.getServerTime(), fallbackTime);
+    });
   });
 }

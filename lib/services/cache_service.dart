@@ -1,9 +1,10 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:review_ai/core/utils/logger_service.dart';
 
-/// 로컬 캐시(임시 폴더 및 네도워크 이미지 등)를 관리하는 서비스
+/// 로컬 캐시(임시 폴더 및 네트워크 이미지 등)를 관리하는 서비스
 class CacheService {
   static final CacheService _instance = CacheService._internal();
 
@@ -11,13 +12,19 @@ class CacheService {
 
   CacheService._internal();
 
+  @visibleForTesting
+  Future<Directory> Function()? mockGetTempDir;
+
+  @visibleForTesting
+  Future<void> Function()? mockEmptyImageCache;
+
   /// 현재 앱에 누적된 전체 캐시 용량 계산 (바이트 단위)
   Future<int> calculateTotalCacheSize() async {
     int totalSize = 0;
 
     try {
       // 1. 임시 디렉토리 용량 (이미지 피커 등이 주로 사용하는 공간)
-      final tempDir = await getTemporaryDirectory();
+      final tempDir = await (mockGetTempDir?.call() ?? getTemporaryDirectory());
       if (await tempDir.exists()) {
         totalSize += await _calculateDirectorySize(tempDir);
       }
@@ -34,12 +41,20 @@ class CacheService {
 
   /// 전체 캐시 비우기
   Future<void> clearAllCache() async {
+    // 1. flutter_cache_manager 캐시 비우기 (실패해도 임시 디렉토리 정리는 계속 진행)
     try {
-      // 1. flutter_cache_manager 캐시 비우기 (네트워크 이미지 등)
-      await DefaultCacheManager().emptyCache();
+      if (mockEmptyImageCache != null) {
+        await mockEmptyImageCache!();
+      } else {
+        await DefaultCacheManager().emptyCache();
+      }
+    } catch (e, stackTrace) {
+      LoggerService.e('이미지 캐시 삭제 중 오류 발생', e, stackTrace);
+    }
 
-      // 2. 임시 디렉토리 비우기 (카메라/갤러리 임시 이미지 등)
-      final tempDir = await getTemporaryDirectory();
+    // 2. 임시 디렉토리 비우기 (카메라/갤러리 임시 이미지 등)
+    try {
+      final tempDir = await (mockGetTempDir?.call() ?? getTemporaryDirectory());
       if (await tempDir.exists()) {
         final Stream<FileSystemEntity> children = tempDir.list(
           recursive: false,

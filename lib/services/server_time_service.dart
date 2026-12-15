@@ -102,14 +102,21 @@ class ServerTimeService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        final serverTimeStr = data['serverTime'] as String;
-        final serverTimestamp = data['timestamp'] as int;
+        if (data is! Map<String, dynamic>) {
+          throw const FormatException('Invalid server time payload');
+        }
+        final serverTimeStr = data['serverTime'];
+        final serverTimestamp = data['timestamp'];
+        if (serverTimeStr is! String || serverTimestamp is! num) {
+          throw const FormatException('Missing or invalid server time fields');
+        }
 
         final serverTime = DateTime.parse(serverTimeStr);
         final localTime = _now();
 
         // 시간 오프셋 계산 (서버 - 로컬)
-        _timeOffset = serverTimestamp - localTime.millisecondsSinceEpoch;
+        _timeOffset =
+            serverTimestamp.toInt() - localTime.millisecondsSinceEpoch;
 
         // 캐시 저장
         _cachedServerTime = serverTime;
@@ -177,6 +184,7 @@ class ServerTimeService {
     _cachedServerTime = null;
     _cacheAge = null;
     _failureBackoff = null;
+    _inFlightRequest = null;
     _timeOffset = null;
     LoggerService.d('ServerTimeService cache cleared');
   }
