@@ -315,5 +315,84 @@ void main() {
         DateTime.utc(2026, 10, 24),
       );
     });
+
+    test('응답 JSON이 객체가 아니거나 필드가 유효하지 않으면 로컬 시각으로 안전 폴백한다', () async {
+      final fallbackTime = DateTime.utc(2026, 12, 15, 12, 0);
+      ServerTimeService.setClockForTesting(() => fallbackTime);
+      ServerTimeService.setClientForTesting(
+        MockClient((request) async => http.Response('["bad-payload"]', 200)),
+      );
+
+      expect(await ServerTimeService.getServerTime(), fallbackTime);
+
+      ServerTimeService.clearCache();
+      ServerTimeService.setClientForTesting(
+        MockClient(
+          (request) async => http.Response(
+            json.encode({'serverTime': 12345, 'timestamp': 'invalid'}),
+            200,
+          ),
+        ),
+      );
+
+      expect(await ServerTimeService.getServerTime(), fallbackTime);
+    });
+
+    test('clearCache() 이전에 시작된 요청이 뒤늦게 완료되어도 새 캐시를 덮어쓰지 않는다', () async {
+      final staleCompleter = Completer<http.Response>();
+      var callCount = 0;
+      ServerTimeService.setClientForTesting(
+        MockClient((request) {
+          callCount++;
+          if (callCount == 1) {
+            return staleCompleter.future;
+          }
+          return Future.value(
+            http.Response(
+              json.encode({
+                'serverTime': '2026-12-15T15:00:00.000Z',
+                'timestamp': DateTime.utc(
+                  2026,
+                  12,
+                  15,
+                  15,
+                  0,
+                ).millisecondsSinceEpoch,
+              }),
+              200,
+            ),
+          );
+        }),
+      );
+
+      final staleRequest = ServerTimeService.getServerTime();
+      await Future<void>.delayed(Duration.zero);
+
+      ServerTimeService.clearCache();
+
+      final freshTime = await ServerTimeService.getServerTime();
+      expect(freshTime, DateTime.utc(2026, 12, 15, 15, 0));
+
+      staleCompleter.complete(
+        http.Response(
+          json.encode({
+            'serverTime': '2026-12-15T10:00:00.000Z',
+            'timestamp': DateTime.utc(
+              2026,
+              12,
+              15,
+              10,
+              0,
+            ).millisecondsSinceEpoch,
+          }),
+          200,
+        ),
+      );
+      await staleRequest;
+
+      final cachedAfterStale = await ServerTimeService.getServerTime();
+      expect(cachedAfterStale.hour, 15);
+      expect(callCount, 2);
+    });
   });
 }
