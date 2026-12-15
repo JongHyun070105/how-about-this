@@ -337,5 +337,62 @@ void main() {
 
       expect(await ServerTimeService.getServerTime(), fallbackTime);
     });
+
+    test('clearCache() 이전에 시작된 요청이 뒤늦게 완료되어도 새 캐시를 덮어쓰지 않는다', () async {
+      final staleCompleter = Completer<http.Response>();
+      var callCount = 0;
+      ServerTimeService.setClientForTesting(
+        MockClient((request) {
+          callCount++;
+          if (callCount == 1) {
+            return staleCompleter.future;
+          }
+          return Future.value(
+            http.Response(
+              json.encode({
+                'serverTime': '2026-12-15T15:00:00.000Z',
+                'timestamp': DateTime.utc(
+                  2026,
+                  12,
+                  15,
+                  15,
+                  0,
+                ).millisecondsSinceEpoch,
+              }),
+              200,
+            ),
+          );
+        }),
+      );
+
+      final staleRequest = ServerTimeService.getServerTime();
+      await Future<void>.delayed(Duration.zero);
+
+      ServerTimeService.clearCache();
+
+      final freshTime = await ServerTimeService.getServerTime();
+      expect(freshTime, DateTime.utc(2026, 12, 15, 15, 0));
+
+      staleCompleter.complete(
+        http.Response(
+          json.encode({
+            'serverTime': '2026-12-15T10:00:00.000Z',
+            'timestamp': DateTime.utc(
+              2026,
+              12,
+              15,
+              10,
+              0,
+            ).millisecondsSinceEpoch,
+          }),
+          200,
+        ),
+      );
+      await staleRequest;
+
+      final cachedAfterStale = await ServerTimeService.getServerTime();
+      expect(cachedAfterStale.hour, 15);
+      expect(callCount, 2);
+    });
   });
 }

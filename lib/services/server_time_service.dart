@@ -12,6 +12,7 @@ class ServerTimeService {
   static Stopwatch? _failureBackoff;
   static Future<DateTime>? _inFlightRequest;
   static int? _timeOffset; // 서버 시간 - 로컬 시간 (밀리초)
+  static int _cacheGeneration = 0;
 
   static http.Client? _customClient;
   static DateTime Function()? _mockNow;
@@ -60,7 +61,8 @@ class ServerTimeService {
         return inFlightRequest;
       }
 
-      final request = _fetchServerTime();
+      final generation = _cacheGeneration;
+      final request = _fetchServerTime(generation);
       _inFlightRequest = request;
       try {
         return await request;
@@ -79,7 +81,7 @@ class ServerTimeService {
     }
   }
 
-  static Future<DateTime> _fetchServerTime() async {
+  static Future<DateTime> _fetchServerTime(int generation) async {
     try {
       // 서버에서 시간 가져오기
       LoggerService.d('Fetching server time from API');
@@ -114,14 +116,17 @@ class ServerTimeService {
         final serverTime = DateTime.parse(serverTimeStr);
         final localTime = _now();
 
-        // 시간 오프셋 계산 (서버 - 로컬)
-        _timeOffset =
-            serverTimestamp.toInt() - localTime.millisecondsSinceEpoch;
+        // clearCache() 이후에 완료된 이전 요청은 캐시와 오프셋을 덮어쓰지 않음
+        if (generation == _cacheGeneration) {
+          // 시간 오프셋 계산 (서버 - 로컬)
+          _timeOffset =
+              serverTimestamp.toInt() - localTime.millisecondsSinceEpoch;
 
-        // 캐시 저장
-        _cachedServerTime = serverTime;
-        _cacheAge = Stopwatch()..start();
-        _failureBackoff = null;
+          // 캐시 저장
+          _cachedServerTime = serverTime;
+          _cacheAge = Stopwatch()..start();
+          _failureBackoff = null;
+        }
 
         LoggerService.d('Server time fetched: $serverTime');
         LoggerService.d('Time offset: ${_timeOffset}ms');
@@ -131,7 +136,9 @@ class ServerTimeService {
         throw Exception('Failed to fetch server time: ${response.statusCode}');
       }
     } catch (e) {
-      _failureBackoff = Stopwatch()..start();
+      if (generation == _cacheGeneration) {
+        _failureBackoff = Stopwatch()..start();
+      }
       LoggerService.e('ServerTimeService error: $e');
       LoggerService.d('Falling back to local time');
       return _now();
@@ -181,6 +188,7 @@ class ServerTimeService {
 
   /// 캐시 초기화
   static void clearCache() {
+    _cacheGeneration++;
     _cachedServerTime = null;
     _cacheAge = null;
     _failureBackoff = null;
