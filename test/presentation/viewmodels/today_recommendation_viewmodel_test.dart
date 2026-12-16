@@ -264,4 +264,67 @@ void main() {
     expect(usage.usedCount, 40);
     container.dispose();
   });
+
+  testWidgets('화면이 언마운트된 후 추천 결과가 도착하면 쿼터를 소모하지 않고 중단한다', (tester) async {
+    UserPreferenceService.setStorageServiceForTesting(_InMemoryStorage());
+    UserPreferenceService.clearCache();
+
+    final gate = Completer<List<domain.FoodRecommendation>>();
+    final usage = _FakeUsageService(usedCount: 0, maxCount: 40);
+    final repo = _CapturingRepository(gate: gate);
+    final container = ProviderContainer(
+      overrides: [
+        usageTrackingServiceProvider.overrideWithValue(usage),
+        appReviewServiceProvider.overrideWithValue(_FakeAppReviewService()),
+        getRecommendationsUseCaseProvider.overrideWithValue(
+          GetRecommendationsUseCase(repo),
+        ),
+      ],
+    );
+    BuildContext? buildContext;
+    var dialogShown = false;
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) {
+              buildContext = context;
+              return const Scaffold(body: SizedBox.shrink());
+            },
+          ),
+        ),
+      ),
+    );
+
+    const category = FoodCategory(
+      name: '한식',
+      imageUrl: 'assets/images/categories/korean.svg',
+      color: Colors.red,
+    );
+
+    final tapFuture = container
+        .read(todayRecommendationViewModelProvider.notifier)
+        .handleCategoryTap(buildContext!, category, (
+          ctx, {
+          required category,
+          required foods,
+          required color,
+        }) {
+          dialogShown = true;
+        });
+
+    await tester.pump();
+    // 사용자가 화면을 이탈해 위젯 트리가 언마운트됨
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    gate.complete(const [domain.FoodRecommendation(name: '갈비탕', imageUrl: '')]);
+    await tapFuture;
+
+    expect(dialogShown, isFalse);
+    expect(usage.usedCount, 0);
+    expect(container.read(todayRecommendationViewModelProvider), isFalse);
+    container.dispose();
+  });
 }

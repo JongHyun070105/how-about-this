@@ -35,62 +35,56 @@ class TodayRecommendationViewModel extends StateNotifier<bool> {
 
     try {
       final connected = await NetworkUtils.checkInternetConnectivity();
+      if (!context.mounted || !mounted) return;
       if (!connected) {
-        if (context.mounted) {
-          showAppDialog(
-            context,
-            title: '네트워크 오류',
-            message: '인터넷 연결을 확인해주세요.',
-            isError: true,
-          );
-        }
+        showAppDialog(
+          context,
+          title: '네트워크 오류',
+          message: '인터넷 연결을 확인해주세요.',
+          isError: true,
+        );
         return;
       }
 
       final usageTrackingService = _ref.read(usageTrackingServiceProvider);
-      if (await usageTrackingService.hasReachedTotalRecommendationLimit()) {
-        if (context.mounted) {
-          final limit = _ref
-              .read(remoteConfigServiceProvider)
-              .maxDailyRecommendations;
-          _showInfoDialog(context, '음식 추천은 하루 $limit회까지만 이용 가능합니다.');
-        }
+      final reachedLimit = await usageTrackingService
+          .hasReachedTotalRecommendationLimit();
+      if (!context.mounted || !mounted) return;
+      if (reachedLimit) {
+        final limit = _ref
+            .read(remoteConfigServiceProvider)
+            .maxDailyRecommendations;
+        _showInfoDialog(context, '음식 추천은 하루 $limit회까지만 이용 가능합니다.');
         return;
       }
 
       _updateSelectedCategory(category);
       final foods = await _getFoodRecommendations(category);
+      if (!context.mounted || !mounted) return;
 
       if (foods.isNotEmpty) {
         final incremented = await usageTrackingService
             .incrementTotalRecommendationCount();
+        if (!context.mounted || !mounted) return;
         if (!incremented) {
-          if (context.mounted) {
-            final limit = _ref
-                .read(remoteConfigServiceProvider)
-                .maxDailyRecommendations;
-            _showInfoDialog(context, '음식 추천은 하루 $limit회까지만 이용 가능합니다.');
-          }
+          final limit = _ref
+              .read(remoteConfigServiceProvider)
+              .maxDailyRecommendations;
+          _showInfoDialog(context, '음식 추천은 하루 $limit회까지만 이용 가능합니다.');
           return;
         }
 
-        if (context.mounted) {
-          showDialogFn(
-            context,
-            category: category.name,
-            foods: foods,
-            color: category.color,
-          );
-        }
+        showDialogFn(
+          context,
+          category: category.name,
+          foods: foods,
+          color: category.color,
+        );
 
         // 음식 추천 로드에 성공했을 때 인앱 리뷰 요청 로직 트리거
-        if (mounted) {
-          await _ref.read(appReviewServiceProvider).onRecommendationReceived();
-        }
+        await _ref.read(appReviewServiceProvider).onRecommendationReceived();
       } else {
-        if (context.mounted) {
-          _showInfoDialog(context, '추천을 불러오지 못했습니다.');
-        }
+        _showInfoDialog(context, '추천을 불러오지 못했습니다.');
       }
     } catch (e) {
       if (context.mounted) {
