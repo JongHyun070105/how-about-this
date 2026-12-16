@@ -1,5 +1,6 @@
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
+import 'package:review_ai/config/security_config.dart';
 
 /// 앱 크래시 및 비정상 로그를 수집하고 관리하는 서비스
 class CrashReportingService {
@@ -41,10 +42,10 @@ class CrashReportingService {
 
   /// 커스텀 로그 기록 (크래시가 발생할 때 함께 수집됨)
   Future<void> log(String message) async {
-    await _crashlytics.log(message);
+    await _crashlytics.log(SecurityConfig.sanitizeErrorMessage(message));
   }
 
-  /// 잡힌 에러(Caught Error)를 Crashlytics로 전송
+  /// 잡힌 에러(Caught Error)를 Crashlytics로 전송 (민감정보 자동 마스킹)
   Future<void> recordError(
     dynamic exception,
     StackTrace? stack, {
@@ -53,11 +54,28 @@ class CrashReportingService {
     bool printDetails = true,
     bool fatal = false,
   }) async {
+    final rawException = exception?.toString();
+    final sanitizedExceptionStr = rawException != null
+        ? SecurityConfig.sanitizeErrorMessage(rawException)
+        : null;
+    final dynamic safeException =
+        (rawException != null && sanitizedExceptionStr != rawException)
+        ? sanitizedExceptionStr
+        : exception;
+    final dynamic safeReason = reason != null
+        ? SecurityConfig.sanitizeErrorMessage(reason.toString())
+        : null;
+    final safeInformation = information
+        .map<Object>(
+          (item) => SecurityConfig.sanitizeErrorMessage(item.toString()),
+        )
+        .toList();
+
     await _crashlytics.recordError(
-      exception,
+      safeException,
       stack,
-      reason: reason,
-      information: information,
+      reason: safeReason,
+      information: safeInformation,
       printDetails: printDetails,
       fatal: fatal,
     );

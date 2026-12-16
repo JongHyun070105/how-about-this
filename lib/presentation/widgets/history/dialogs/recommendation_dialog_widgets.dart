@@ -5,7 +5,7 @@ import 'package:review_ai/presentation/screens/restaurant_search_screen.dart';
 import 'package:review_ai/services/user_preference_service.dart';
 
 /// 음식 추천 다이얼로그 — 좋아요/다른걸로/근처음식점 버튼
-class RecommendationDialogButtons extends StatelessWidget {
+class RecommendationDialogButtons extends StatefulWidget {
   final FoodRecommendation recommended;
   final String category;
 
@@ -16,9 +16,19 @@ class RecommendationDialogButtons extends StatelessWidget {
   });
 
   @override
+  State<RecommendationDialogButtons> createState() =>
+      _RecommendationDialogButtonsState();
+}
+
+class _RecommendationDialogButtonsState
+    extends State<RecommendationDialogButtons> {
+  bool _isSubmitting = false;
+
+  @override
   Widget build(BuildContext context) {
-    final sw = MediaQuery.of(context).size.width;
-    final sh = MediaQuery.of(context).size.height;
+    final screenSize = MediaQuery.sizeOf(context);
+    final sw = screenSize.width;
+    final sh = screenSize.height;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -35,7 +45,7 @@ class RecommendationDialogButtons extends StatelessWidget {
                     : Colors.green.shade400,
                 sw: sw,
                 sh: sh,
-                onPressed: () => _onLikedAndSearch(context),
+                onPressed: _isSubmitting ? null : _onLikedAndSearch,
               ),
             ),
             SizedBox(width: sw * 0.02),
@@ -47,15 +57,7 @@ class RecommendationDialogButtons extends StatelessWidget {
                 color: Theme.of(context).disabledColor,
                 sw: sw,
                 sh: sh,
-                onPressed: () async {
-                  await UserPreferenceService.recordFoodSelection(
-                    foodName: recommended.name,
-                    category: category,
-                    liked: false,
-                  );
-                  if (!context.mounted) return;
-                  Navigator.of(context).pop(true);
-                },
+                onPressed: _isSubmitting ? null : _onDisliked,
               ),
             ),
           ],
@@ -65,25 +67,53 @@ class RecommendationDialogButtons extends StatelessWidget {
     );
   }
 
-  Future<void> _onLikedAndSearch(BuildContext context) async {
-    await UserPreferenceService.recordFoodSelection(
-      foodName: recommended.name,
-      category: category,
-      liked: true,
-    );
-    if (!context.mounted) return;
-    final navigator = Navigator.of(context);
-    navigator.pop('search');
-    unawaited(
-      navigator.push(
-        MaterialPageRoute(
-          builder: (_) => RestaurantSearchScreen(
-            foodName: recommended.name,
-            category: category,
+  Future<void> _onDisliked() async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await UserPreferenceService.recordFoodSelection(
+        foodName: widget.recommended.name,
+        category: widget.category,
+        liked: false,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _onLikedAndSearch() async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await UserPreferenceService.recordFoodSelection(
+        foodName: widget.recommended.name,
+        category: widget.category,
+        liked: true,
+      );
+      if (!mounted) return;
+      final navigator = Navigator.of(context);
+      navigator.pop('search');
+      unawaited(
+        navigator.push(
+          MaterialPageRoute(
+            builder: (_) => RestaurantSearchScreen(
+              foodName: widget.recommended.name,
+              category: widget.category,
+            ),
           ),
         ),
-      ),
-    );
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+      rethrow;
+    }
   }
 
   Widget _dialogButton({
@@ -94,7 +124,7 @@ class RecommendationDialogButtons extends StatelessWidget {
     Color? foreground,
     required double sw,
     required double sh,
-    required VoidCallback onPressed,
+    required VoidCallback? onPressed,
   }) {
     return ElevatedButton.icon(
       onPressed: onPressed,

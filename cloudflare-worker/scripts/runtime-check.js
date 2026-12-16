@@ -40,7 +40,7 @@ try {
     "dev", "--config", config, "--local", "--ip", "127.0.0.1", "--port", "0",
     "--persist-to", join(directory, "state")], {
     cwd: root, stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, WRANGLER_SEND_METRICS: "false", NO_COLOR: "1", CI: "true" },
+    env: { ...process.env, WRANGLER_SEND_METRICS: "false", WRANGLER_HIDE_BANNER: "true", NO_COLOR: "1", CI: "true" },
   });
   const base = await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error(`workerd startup timeout: ${logs.slice(-2000)}`)), 45000);

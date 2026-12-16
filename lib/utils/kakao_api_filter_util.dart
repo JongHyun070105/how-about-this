@@ -114,18 +114,18 @@ class KakaoApiFilterUtil {
     List<KakaoPlace> restaurants, {
     RestaurantSortType sortType = RestaurantSortType.distance,
   }) {
+    final sorted = List<KakaoPlace>.from(restaurants);
     switch (sortType) {
       case RestaurantSortType.distance:
-        return restaurants..sort((a, b) {
+        return sorted..sort((a, b) {
           final distanceA = a.distanceInMeters ?? double.infinity;
           final distanceB = b.distanceInMeters ?? double.infinity;
           return distanceA.compareTo(distanceB);
         });
       case RestaurantSortType.name:
-        return restaurants..sort((a, b) => a.placeName.compareTo(b.placeName));
+        return sorted..sort((a, b) => a.placeName.compareTo(b.placeName));
       case RestaurantSortType.category:
-        return restaurants
-          ..sort((a, b) => a.categoryName.compareTo(b.categoryName));
+        return sorted..sort((a, b) => a.categoryName.compareTo(b.categoryName));
     }
   }
 }

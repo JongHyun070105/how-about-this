@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart' as http_testing;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:review_ai/services/api_proxy_service.dart';
+import 'package:review_ai/services/auth_service.dart';
 import 'package:review_ai/core/exceptions.dart';
 
 void main() {
@@ -411,6 +413,114 @@ void main() {
           expect(await okService.analyzeFoodImage(imageFile), '김치찌개');
         },
       );
+
+      test('401 응답 시 캐시된 토큰을 무효화하고 새 토큰으로 1회 재시도한다', () async {
+        final memoryStorage = _MemorySecureStorage();
+        addTearDown(() {
+          AuthService.mockClient = null;
+          AuthService.mockStorage = null;
+          AuthService.mockAppCheckTokenProvider = null;
+          AuthService.setMockToken();
+        });
+        AuthService.mockStorage = memoryStorage;
+        AuthService.mockAppCheckTokenProvider = () async => null;
+        AuthService.setMockToken(
+          accessToken: 'stale_access_token',
+          refreshToken: 'valid_refresh_token',
+          expiry: DateTime.now().add(const Duration(hours: 1)),
+        );
+        AuthService.mockClient = http_testing.MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'accessToken': 'fresh_access_token',
+              'expiresIn': 3600,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        });
+
+        final seenAuthHeaders = <String?>[];
+        final proxyClient = http_testing.MockClient((request) async {
+          seenAuthHeaders.add(request.headers['Authorization']);
+          if (seenAuthHeaders.length == 1) {
+            return http.Response('{"error":"Invalid token"}', 401);
+          }
+          return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {'text': 'ok'},
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        });
+
+        final service = ApiProxyService(
+          proxyClient,
+          'https://test-proxy.example.com',
+        );
+        final result = await service.generateContent('hello');
+
+        expect(result['candidates'], isNotEmpty);
+        expect(seenAuthHeaders, [
+          'Bearer stale_access_token',
+          'Bearer fresh_access_token',
+        ]);
+      });
     });
   });
+}
+
+class _MemorySecureStorage extends FlutterSecureStorage {
+  final Map<String, String> _values = {};
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (value == null) {
+      _values.remove(key);
+    } else {
+      _values[key] = value;
+    }
+  }
+
+  @override
+  Future<String?> read({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => _values[key];
+
+  @override
+  Future<void> delete({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    _values.remove(key);
+  }
 }

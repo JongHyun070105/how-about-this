@@ -131,5 +131,34 @@ void main() {
 
       expect(fakeCrashlytics.isCrashCalled, isTrue);
     });
+
+    test('log() 및 recordError()는 토큰·AppCheck 헤더·좌표를 마스킹해 전송해야 함', () async {
+      await crashReportingService.log(
+        'GET /weather?lat=37.5665&lon=126.9780 X-Firebase-AppCheck: secret_appcheck_val',
+      );
+      expect(fakeCrashlytics.logs.last, contains('lat=COORD_HIDDEN'));
+      expect(fakeCrashlytics.logs.last, contains('lon=COORD_HIDDEN'));
+      expect(
+        fakeCrashlytics.logs.last,
+        contains('X-Firebase-AppCheck: TOKEN_HIDDEN'),
+      );
+      expect(fakeCrashlytics.logs.last, isNot(contains('37.5665')));
+      expect(fakeCrashlytics.logs.last, isNot(contains('secret_appcheck_val')));
+
+      await crashReportingService.recordError(
+        Exception(
+          'Auth failed with Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig123 at /home/dev/secret.txt',
+        ),
+        StackTrace.current,
+        reason: 'Request https://api.test/kakao?x=127.0&y=37.5 failed',
+        fatal: true,
+      );
+
+      final recordedStr = fakeCrashlytics.recordedException.toString();
+      expect(recordedStr, isNot(contains('eyJhbGciOiJIUzI1NiJ9')));
+      expect(recordedStr, isNot(contains('/home/dev/secret.txt')));
+      expect(fakeCrashlytics.recordedReason, contains('x=COORD_HIDDEN'));
+      expect(fakeCrashlytics.recordedReason, contains('y=COORD_HIDDEN'));
+    });
   });
 }

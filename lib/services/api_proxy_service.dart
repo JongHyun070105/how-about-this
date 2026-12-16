@@ -13,8 +13,8 @@ import 'package:review_ai/core/utils/logger_service.dart';
 
 /// Cloudflare Workers API 프록시 서버를 통한 Gemini API 호출 서비스
 class ApiProxyService {
-  // 이미지 파일 캐시 (파일 경로 -> {bytes, base64})
-  static final Map<String, ({Uint8List bytes, String base64})>
+  // 이미지 파일 캐시 (파일 경로 -> {base64, size, modified})
+  static final Map<String, ({String base64, int size, DateTime modified})>
   _imageMemoryCache = {};
 
   // 캐시 상태 초기화 기능 (테스트 및 벤치마크용)
@@ -42,24 +42,35 @@ class ApiProxyService {
     final url = Uri.parse('$_proxyUrl/api/gemini-proxy');
 
     try {
+      Future<http.Response> sendWithToken(String? token) {
+        return _client
+            .post(
+              url,
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer $token',
+              },
+              body: jsonEncode({
+                'endpoint': endpoint,
+                'requestBody': requestBody,
+              }),
+            )
+            .timeout(ApiConfig.timeout);
+      }
+
       // JWT 토큰 가져오기 (주입된 provider가 있으면 사용, 없으면 기본 AuthService 사용)
-      final accessToken = _tokenProvider != null
+      var accessToken = _tokenProvider != null
           ? await _tokenProvider()
           : await AuthService.getValidAccessToken();
 
-      final response = await _client
-          .post(
-            url,
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $accessToken',
-            },
-            body: jsonEncode({
-              'endpoint': endpoint,
-              'requestBody': requestBody,
-            }),
-          )
-          .timeout(ApiConfig.timeout);
+      var response = await sendWithToken(accessToken);
+
+      // 키 로테이션/시계 오차로 401 발생 시 캐시된 토큰 무효화 후 1회 재시도
+      if (response.statusCode == 401 && _tokenProvider == null) {
+        await AuthService.invalidateAccessToken(failedToken: accessToken);
+        accessToken = await AuthService.getValidAccessToken();
+        response = await sendWithToken(accessToken);
+      }
 
       if (response.statusCode == 200) {
         final responseBody = utf8.decode(response.bodyBytes);
@@ -292,17 +303,18 @@ class ApiProxyService {
     );
   }
 
-  static Future<({Uint8List bytes, String base64})> _getOrCacheImage(
-    File file,
-  ) async {
+  static Future<String> _getOrCacheImageBase64(File file) async {
     final path = file.path;
+    final stat = await file.stat();
     final cached = _imageMemoryCache.remove(path);
-    if (cached != null) {
+    if (cached != null &&
+        cached.size == stat.size &&
+        cached.modified == stat.modified) {
       _imageMemoryCache[path] = cached;
       LoggerService.d(
         'Serving base64 image encoding from memory cache for path: $path',
       );
-      return cached;
+      return cached.base64;
     }
 
     final bytes = await file.readAsBytes();
@@ -310,15 +322,15 @@ class ApiProxyService {
       throw ImageValidationException('이미지 크기가 너무 큽니다 (최대 4MB).');
     }
     final base64 = base64Encode(bytes);
-    final result = (bytes: bytes, base64: base64);
+    final result = (base64: base64, size: stat.size, modified: stat.modified);
 
     // 캐시 용량 초과 시 가장 오래된 항목 제거 (메모리 누수 방지)
-    const int maxCacheEntries = 10;
+    const int maxCacheEntries = 3;
     if (_imageMemoryCache.length >= maxCacheEntries) {
       _imageMemoryCache.remove(_imageMemoryCache.keys.first);
     }
     _imageMemoryCache[path] = result;
-    return result;
+    return base64;
   }
 
   /// 이미지 파트 구성
@@ -331,9 +343,9 @@ class ApiProxyService {
     ];
 
     if (foodImage != null) {
-      final imgData = await _getOrCacheImage(foodImage);
+      final base64Data = await _getOrCacheImageBase64(foodImage);
       parts.add({
-        'inline_data': {'mime_type': 'image/jpeg', 'data': imgData.base64},
+        'inline_data': {'mime_type': 'image/jpeg', 'data': base64Data},
       });
     }
     return parts;

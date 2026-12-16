@@ -18,16 +18,23 @@ class GeminiResponseParser {
 
   /// Gemini API 응답 Map에서 텍스트를 추출합니다.
   static String? extractText(Map<String, dynamic> response) {
-    final candidates = response['candidates'] as List?;
-    if (candidates == null || candidates.isEmpty) return null;
+    final candidates = response['candidates'];
+    if (candidates is! List || candidates.isEmpty) return null;
 
-    final content = candidates[0]['content'] as Map<String, dynamic>?;
-    if (content == null) return null;
+    final firstCandidate = candidates[0];
+    if (firstCandidate is! Map) return null;
 
-    final parts = content['parts'] as List?;
-    if (parts == null || parts.isEmpty) return null;
+    final content = firstCandidate['content'];
+    if (content is! Map) return null;
 
-    return parts[0]['text'] as String?;
+    final parts = content['parts'];
+    if (parts is! List || parts.isEmpty) return null;
+
+    final firstPart = parts[0];
+    if (firstPart is! Map) return null;
+
+    final text = firstPart['text'];
+    return text is String ? text : null;
   }
 
   /// JSON 문자열에서 마크다운 코드 블록과 앞뒤 설명 문장을 제거합니다.

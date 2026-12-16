@@ -224,5 +224,30 @@ void main() {
         equals('2026-07-15'),
       );
     });
+
+    test('기기 시계를 과거 날짜로 되돌려도 일일 사용량 카운터가 초기화되지 않는다', () async {
+      final today = DateTime.utc(2026, 7, 10, 12, 0);
+      mockStorage.store['usage_data.json:review_count'] = 10;
+      mockStorage.store['usage_data.json:total_recommendation_count'] = 20;
+      mockStorage.store['usage_data.json:last_reset_date'] = '2026-07-10';
+      mockStorage.store['usage_data.json:last_access_timestamp'] =
+          today.millisecondsSinceEpoch;
+
+      // 시계를 하루 과거로 조작한 상황
+      UsageTrackingService.mockGetCurrentDate = () async =>
+          DateTime.utc(2026, 7, 9, 12, 0);
+
+      expect(await trackingService.getReviewCount(), equals(10));
+      expect(await trackingService.getTotalRecommendationCount(), equals(20));
+      expect(await trackingService.hasReachedReviewLimit(), isTrue);
+      expect(
+        await trackingService.hasReachedTotalRecommendationLimit(),
+        isTrue,
+      );
+      expect(
+        mockStorage.store['usage_data.json:last_reset_date'],
+        equals('2026-07-10'),
+      );
+    });
   });
 }

@@ -1,4 +1,4 @@
-import { CORS_HEADERS, jsonResponse, checkRateLimit } from "./utils.js";
+import { CORS_HEADERS, jsonResponse, checkRateLimit, normalizeClientIp } from "./utils.js";
 import {
   handleTokenGeneration,
   handleTokenRefresh,
@@ -31,7 +31,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    const clientId = request.headers.get("CF-Connecting-IP") || "unknown";
+    const clientId = normalizeClientIp(request.headers.get("CF-Connecting-IP") || "unknown");
     let rateLimit;
     try {
       rateLimit = await checkRateLimit(env, clientId, rateLimitPolicy(path));

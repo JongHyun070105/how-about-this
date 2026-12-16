@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -402,5 +403,67 @@ void main() {
         );
       },
     );
+
+    test('진행 중인 토큰 발급 도중 logout()이 호출되면 만료된 응답이 스토리지에 저장되지 않는다', () async {
+      final tokenCompleter = Completer<http.Response>();
+      AuthService.mockClient = MockClient((request) => tokenCompleter.future);
+
+      final pending = AuthService.getValidAccessToken();
+      await Future<void>.delayed(Duration.zero);
+
+      await AuthService.logout();
+
+      tokenCompleter.complete(
+        http.Response(
+          jsonEncode({
+            'accessToken': 'stale_access',
+            'refreshToken': 'stale_refresh',
+            'expiresIn': 3600,
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        ),
+      );
+      await pending;
+
+      expect(await fakeStorage.read(key: 'access_token'), isNull);
+      expect(await fakeStorage.read(key: 'refresh_token'), isNull);
+    });
+
+    test('invalidateAccessToken()은 일치하는 액세스 토큰만 제거하고 리프레시 토큰은 유지한다', () async {
+      await fakeStorage.write(key: 'access_token', value: 'old_access');
+      await fakeStorage.write(key: 'refresh_token', value: 'valid_refresh');
+      AuthService.setMockToken(
+        accessToken: 'old_access',
+        refreshToken: 'valid_refresh',
+        expiry: DateTime.now().add(const Duration(hours: 1)),
+      );
+
+      // 일치하지 않는 토큰 전달 시 기존 캐시를 유지
+      await AuthService.invalidateAccessToken(failedToken: 'different_token');
+      expect(await AuthService.getValidAccessToken(), equals('old_access'));
+
+      // 일치하는 토큰 전달 시 액세스 토큰만 삭제 후 리프레시로 재발급
+      await AuthService.invalidateAccessToken(failedToken: 'old_access');
+      expect(await fakeStorage.read(key: 'access_token'), isNull);
+      expect(
+        await fakeStorage.read(key: 'refresh_token'),
+        equals('valid_refresh'),
+      );
+
+      AuthService.mockClient = MockClient((request) async {
+        expect(request.url.path, endsWith('/api/auth/refresh'));
+        return http.Response(
+          jsonEncode({'accessToken': 'refreshed_after_401', 'expiresIn': 3600}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      expect(
+        await AuthService.getValidAccessToken(),
+        equals('refreshed_after_401'),
+      );
+    });
   });
 }

@@ -147,6 +147,59 @@ export function generateUUID() {
   return crypto.randomUUID();
 }
 
+export function normalizeClientIp(rawIp) {
+  if (typeof rawIp !== "string") return "unknown";
+  const trimmed = rawIp.trim().toLowerCase();
+  if (!trimmed) return "unknown";
+  if (!trimmed.includes(":")) return trimmed;
+
+  // Strip optional zone ID (e.g., %eth0)
+  const ip = trimmed.split("%", 1)[0];
+
+  // Expand IPv4-mapped IPv6 suffix (e.g., ::ffff:192.0.2.1 -> ::ffff:c000:0201)
+  let working = ip;
+  const lastColon = working.lastIndexOf(":");
+  if (lastColon !== -1 && working.slice(lastColon + 1).includes(".")) {
+    const ipv4Parts = working.slice(lastColon + 1).split(".").map(Number);
+    if (ipv4Parts.length === 4 && ipv4Parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) {
+      const hi = ((ipv4Parts[0] << 8) | ipv4Parts[1]).toString(16);
+      const lo = ((ipv4Parts[2] << 8) | ipv4Parts[3]).toString(16);
+      working = `${working.slice(0, lastColon + 1)}${hi}:${lo}`;
+    } else {
+      return ip;
+    }
+  }
+
+  const halves = working.split("::");
+  if (halves.length > 2) return ip;
+
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - (left.length + right.length);
+  if ((halves.length === 1 && left.length !== 8) || (halves.length === 2 && missing < 0)) {
+    return ip;
+  }
+
+  const groups = halves.length === 2
+    ? [...left, ...Array(missing).fill("0"), ...right]
+    : left;
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) {
+    return ip;
+  }
+
+  // IPv4-mapped addresses (::ffff:0:0/96) keep the full IPv4 identity
+  if (
+    groups[0] === "0" && groups[1] === "0" && groups[2] === "0" &&
+    groups[3] === "0" && groups[4] === "0" && groups[5] === "ffff"
+  ) {
+    return `::ffff:${parseInt(groups[6], 16) >> 8}.${parseInt(groups[6], 16) & 0xff}.${parseInt(groups[7], 16) >> 8}.${parseInt(groups[7], 16) & 0xff}`;
+  }
+
+  // Collapse standard IPv6 addresses to their /64 prefix to prevent interface-ID rotation
+  const prefix = groups.slice(0, 4).map((g) => g.padStart(4, "0")).join(":");
+  return `${prefix}::/64`;
+}
+
 export async function checkRateLimit(env, clientId, policy) {
   const objectName = `${policy.bucket}:${clientId}`;
   const id = env.RATE_LIMITER.idFromName(objectName);

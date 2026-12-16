@@ -140,15 +140,21 @@ final reviewStylesProvider = Provider<List<String>>(
 class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
   final PersistentStorageService _storageService;
   static const String _historyFile = 'review_history.json';
-  late final Future<void> _initialLoad;
+  Future<void> _operationQueue = Future<void>.value();
 
   ReviewHistoryNotifier({PersistentStorageService? storageService})
     : _storageService = storageService ?? PersistentStorageService(),
       super([]) {
-    _initialLoad = loadHistory();
+    loadHistory();
   }
 
-  Future<void> loadHistory() async {
+  Future<T> _enqueue<T>(Future<T> Function() action) {
+    final future = _operationQueue.then((_) => action());
+    _operationQueue = future.then<void>((_) {}, onError: (_) {});
+    return future;
+  }
+
+  Future<void> loadHistory() => _enqueue(() async {
     try {
       LoggerService.d('📂 리뷰 히스토리 로드 시작');
       final historyJson = await _storageService.getValue<List<dynamic>>(
@@ -180,18 +186,16 @@ class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
         state = [];
       }
     }
-  }
+  });
 
-  Future<void> addReview(ReviewHistoryEntry newEntry) async {
+  Future<void> addReview(ReviewHistoryEntry newEntry) => _enqueue(() async {
     try {
-      await _initialLoad;
       if (!mounted) return;
       final List<ReviewHistoryEntry> currentHistory = [...state];
 
-      final now = DateTime.now();
       final bool isDuplicate = currentHistory.any((entry) {
-        final timeDiff = now.difference(entry.createdAt).abs().inMinutes;
-        return timeDiff <= 1 &&
+        final timeDiff = newEntry.createdAt.difference(entry.createdAt).abs();
+        return timeDiff <= const Duration(minutes: 1) &&
             entry.foodName == newEntry.foodName &&
             listEquals(entry.generatedReviews, newEntry.generatedReviews);
       });
@@ -218,11 +222,10 @@ class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
     } catch (e) {
       LoggerService.e('리뷰 저장 오류: $e');
     }
-  }
+  });
 
-  Future<void> deleteReview(DateTime createdAt) async {
+  Future<void> deleteReview(DateTime createdAt) => _enqueue(() async {
     try {
-      await _initialLoad;
       if (!mounted) return;
       final List<ReviewHistoryEntry> currentHistory = [...state];
       currentHistory.removeWhere((entry) => entry.createdAt == createdAt);
@@ -237,11 +240,10 @@ class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
     } catch (e) {
       LoggerService.e('Error deleting review from history: $e');
     }
-  }
+  });
 
-  Future<void> clearHistory() async {
+  Future<void> clearHistory() => _enqueue(() async {
     try {
-      await _initialLoad;
       await _storageService.clearFile(_historyFile);
       if (mounted) {
         state = [];
@@ -249,7 +251,7 @@ class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
     } catch (e) {
       LoggerService.e('Error clearing review history: $e');
     }
-  }
+  });
 }
 
 final reviewHistoryProvider =

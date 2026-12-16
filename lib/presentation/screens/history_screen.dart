@@ -97,10 +97,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   Widget build(BuildContext context) {
     final history = ref.watch(reviewHistoryProvider);
     final textTheme = Theme.of(context).textTheme;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final screenHeight = MediaQuery.of(context).size.height;
-    final keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
-    final bottomPadding = MediaQuery.of(context).padding.bottom;
+    final screenSize = MediaQuery.sizeOf(context);
+    final screenWidth = screenSize.width;
+    final screenHeight = screenSize.height;
 
     final filteredHistory = history.where((entry) {
       final foodName = entry.foodName.toLowerCase();
@@ -240,9 +239,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                             : Icons.history_toggle_off,
                       )
                     : RefreshIndicator(
-                        onRefresh: () async {
-                          return ref.refresh(reviewHistoryProvider);
-                        },
+                        onRefresh: () => ref
+                            .read(reviewHistoryProvider.notifier)
+                            .loadHistory(),
                         color: Theme.of(context).primaryColor,
                         backgroundColor: Theme.of(context).cardColor,
                         strokeWidth: isTablet ? 3.0 : 2.5,
@@ -250,12 +249,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           physics: const AlwaysScrollableScrollPhysics(),
                           // 히스토리 항목
                           itemCount: sortedHistory.length,
-                          // 하단에 충분한 패딩 추가 - 키보드와 시스템 UI 고려
                           padding: EdgeInsets.only(
-                            bottom: keyboardHeight > 0
-                                ? keyboardHeight + 20
-                                : (screenHeight * 0.02).clamp(12.0, 20.0) +
-                                      bottomPadding,
+                            bottom: (screenHeight * 0.02).clamp(12.0, 20.0),
                           ),
                           itemBuilder: (context, index) {
                             final entry = sortedHistory[index];
@@ -265,11 +260,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                                     (screenHeight * (isTablet ? 0.015 : 0.01))
                                         .clamp(8.0, 16.0),
                               ),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 300),
-                                curve: Curves.easeOutCubic,
-                                child: HistoryCard(entry: entry),
-                              ),
+                              child: HistoryCard(entry: entry),
                             );
                           },
                         ),

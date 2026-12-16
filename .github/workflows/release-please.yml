@@ -5,6 +5,12 @@ on:
     branches:
       - main
 
+permissions: {}
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
 jobs:
   release-please:
     runs-on: ubuntu-latest

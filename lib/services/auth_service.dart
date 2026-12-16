@@ -46,7 +46,11 @@ class AuthService {
   static const String _tokenExpiryKey = 'token_expiry';
   static const String _deviceIdKey = 'device_id';
 
-  static const _storage = FlutterSecureStorage();
+  static const _storage = FlutterSecureStorage(
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
+  );
   static String? _cachedAccessToken;
   static String? _cachedRefreshToken;
   static DateTime? _tokenExpiry;
@@ -54,14 +58,19 @@ class AuthService {
   static String? _cachedAppVersion;
   static String? _cachedDeviceInfo;
   static Future<String>? _inFlightTokenRequest;
+  static Future<void>? _initFuture;
+  static int _authGeneration = 0;
+
+  static bool get _hasValidCachedToken =>
+      _cachedAccessToken != null &&
+      _tokenExpiry != null &&
+      DateTime.now().isBefore(
+        _tokenExpiry!.subtract(const Duration(minutes: 1)),
+      );
 
   /// 유효한 액세스 토큰을 반환 (자동 갱신 포함, 동시 요청 중복 방지)
   static Future<String> getValidAccessToken() {
-    if (_cachedAccessToken != null &&
-        _tokenExpiry != null &&
-        DateTime.now().isBefore(
-          _tokenExpiry!.subtract(const Duration(minutes: 1)),
-        )) {
+    if (_initFuture == null && _hasValidCachedToken) {
       _debugLog('Using cached access token');
       return Future.value(_cachedAccessToken!);
     }
@@ -71,7 +80,7 @@ class AuthService {
       return _inFlightTokenRequest!;
     }
 
-    final request = _fetchOrRefreshToken();
+    final request = _resolveValidAccessToken();
     _inFlightTokenRequest = request;
     return request.whenComplete(() {
       if (identical(_inFlightTokenRequest, request)) {
@@ -80,12 +89,29 @@ class AuthService {
     });
   }
 
-  static Future<String> _fetchOrRefreshToken() async {
+  static Future<String> _resolveValidAccessToken() async {
+    final pendingInit = _initFuture;
+    if (pendingInit != null) {
+      await pendingInit;
+    }
+
+    if (_hasValidCachedToken) {
+      _debugLog('Using cached access token');
+      return _cachedAccessToken!;
+    }
+
+    return _fetchOrRefreshToken(_authGeneration);
+  }
+
+  static Future<String> _fetchOrRefreshToken(int generation) async {
     try {
       // 리프레시 토큰으로 새 액세스 토큰 발급 시도
       if (_cachedRefreshToken != null) {
         try {
-          final newToken = await _refreshAccessToken(_cachedRefreshToken!);
+          final newToken = await _refreshAccessToken(
+            _cachedRefreshToken!,
+            generation,
+          );
           if (newToken != null) {
             _debugLog('Access token refreshed successfully');
             return newToken;
@@ -103,7 +129,7 @@ class AuthService {
 
       // 새 토큰 발급
       _debugLog('Requesting new access token');
-      return await _requestNewToken();
+      return await _requestNewToken(generation);
     } on AuthException {
       rethrow;
     } catch (e, stack) {
@@ -113,7 +139,7 @@ class AuthService {
   }
 
   /// 새 액세스 토큰 요청
-  static Future<String> _requestNewToken() async {
+  static Future<String> _requestNewToken(int generation) async {
     try {
       final deviceId = await _getOrCreateDeviceId();
       final appVersion = await _getAppVersion();
@@ -152,7 +178,7 @@ class AuthService {
         final refreshToken = data['refreshToken'] as String;
         final expiresIn = data['expiresIn'] as int;
 
-        await _cacheTokens(accessToken, refreshToken, expiresIn);
+        await _cacheTokens(accessToken, refreshToken, expiresIn, generation);
 
         return accessToken;
       } else {
@@ -188,7 +214,10 @@ class AuthService {
   }
 
   /// 리프레시 토큰으로 액세스 토큰 갱신
-  static Future<String?> _refreshAccessToken(String refreshToken) async {
+  static Future<String?> _refreshAccessToken(
+    String refreshToken,
+    int generation,
+  ) async {
     final appCheckHeaders = await _getAppCheckHeaders();
     final response = await _client
         .post(
@@ -207,12 +236,12 @@ class AuthService {
       final expiresIn = data['expiresIn'] as int;
 
       // 새 액세스 토큰만 캐싱 (리프레시 토큰은 그대로 유지)
-      await _cacheAccessToken(accessToken, expiresIn);
+      await _cacheAccessToken(accessToken, expiresIn, generation);
 
       return accessToken;
     } else {
       // 리프레시 실패시 토큰만 클리어 (deviceId 및 진행 중인 토큰 요청 보존)
-      await _clearTokens(clearInFlightRequest: false);
+      await _clearTokens(clearInFlightRequest: false, bumpGeneration: false);
       return null;
     }
   }
@@ -230,7 +259,9 @@ class AuthService {
     String accessToken,
     String refreshToken,
     int expiresIn,
+    int generation,
   ) async {
+    if (generation != _authGeneration) return;
     final expiry = DateTime.now().add(Duration(seconds: expiresIn));
 
     await Future.wait([
@@ -242,6 +273,7 @@ class AuthService {
       ),
     ]);
 
+    if (generation != _authGeneration) return;
     _cachedAccessToken = accessToken;
     _cachedRefreshToken = refreshToken;
     _tokenExpiry = expiry;
@@ -251,7 +283,9 @@ class AuthService {
   static Future<void> _cacheAccessToken(
     String accessToken,
     int expiresIn,
+    int generation,
   ) async {
+    if (generation != _authGeneration) return;
     final expiry = DateTime.now().add(Duration(seconds: expiresIn));
 
     await Future.wait([
@@ -262,24 +296,50 @@ class AuthService {
       ),
     ]);
 
+    if (generation != _authGeneration) return;
     _cachedAccessToken = accessToken;
     _tokenExpiry = expiry;
   }
 
-  /// 토큰 캐시 클리어 (deviceId는 보존)
-  static Future<void> _clearTokens({bool clearInFlightRequest = true}) async {
-    await Future.wait([
-      _secureStorage.delete(key: _tokenKey),
-      _secureStorage.delete(key: _refreshTokenKey),
-      _secureStorage.delete(key: _tokenExpiryKey),
-    ]);
+  /// 401 응답 등으로 거부된 액세스 토큰만 무효화 (리프레시 토큰은 보존하여 재발급 허용)
+  static Future<void> invalidateAccessToken({String? failedToken}) async {
+    if (failedToken != null &&
+        _cachedAccessToken != null &&
+        _cachedAccessToken != failedToken) {
+      return;
+    }
+    _cachedAccessToken = null;
+    _tokenExpiry = null;
+    try {
+      await Future.wait([
+        _secureStorage.delete(key: _tokenKey),
+        _secureStorage.delete(key: _tokenExpiryKey),
+      ]);
+    } catch (e, stack) {
+      LoggerService.e('Failed to clear invalidated access token', e, stack);
+    }
+  }
 
+  /// 토큰 캐시 클리어 (deviceId는 보존)
+  static Future<void> _clearTokens({
+    bool clearInFlightRequest = true,
+    bool bumpGeneration = true,
+  }) async {
+    if (bumpGeneration) {
+      _authGeneration++;
+    }
     _cachedAccessToken = null;
     _cachedRefreshToken = null;
     _tokenExpiry = null;
     if (clearInFlightRequest) {
       _inFlightTokenRequest = null;
     }
+
+    await Future.wait([
+      _secureStorage.delete(key: _tokenKey),
+      _secureStorage.delete(key: _refreshTokenKey),
+      _secureStorage.delete(key: _tokenExpiryKey),
+    ]);
   }
 
   /// 디바이스 ID 가져오기 또는 생성
@@ -337,28 +397,43 @@ class AuthService {
   }
 
   /// 앱 시작시 캐시된 토큰 로드
-  static Future<void> initialize() async {
-    try {
-      final results = await Future.wait([
-        _secureStorage.read(key: _tokenKey),
-        _secureStorage.read(key: _refreshTokenKey),
-        _secureStorage.read(key: _tokenExpiryKey),
-        _secureStorage.read(key: _deviceIdKey),
-      ]);
-      _cachedAccessToken = results[0];
-      _cachedRefreshToken = results[1];
+  static Future<void> initialize() {
+    final existing = _initFuture;
+    if (existing != null) return existing;
 
-      final expiryString = results[2];
-      if (expiryString != null) {
-        _tokenExpiry = DateTime.tryParse(expiryString);
+    final generation = _authGeneration;
+    final future = () async {
+      try {
+        final results = await Future.wait([
+          _secureStorage.read(key: _tokenKey),
+          _secureStorage.read(key: _refreshTokenKey),
+          _secureStorage.read(key: _tokenExpiryKey),
+          _secureStorage.read(key: _deviceIdKey),
+        ]);
+
+        if (generation != _authGeneration) return;
+        _cachedAccessToken ??= results[0];
+        _cachedRefreshToken ??= results[1];
+
+        final expiryString = results[2];
+        if (_tokenExpiry == null && expiryString != null) {
+          _tokenExpiry = DateTime.tryParse(expiryString);
+        }
+
+        _deviceId ??= results[3];
+
+        _debugLog('AuthService initialized (Secure Storage)');
+      } catch (e, stack) {
+        LoggerService.e('AuthService initialization failed', e, stack);
       }
+    }();
 
-      _deviceId = results[3];
-
-      _debugLog('AuthService initialized (Secure Storage)');
-    } catch (e, stack) {
-      LoggerService.e('AuthService initialization failed', e, stack);
-    }
+    _initFuture = future;
+    return future.whenComplete(() {
+      if (identical(_initFuture, future)) {
+        _initFuture = null;
+      }
+    });
   }
 
   /// 로그아웃 (토큰 삭제)
@@ -374,10 +449,12 @@ class AuthService {
     String? refreshToken,
     DateTime? expiry,
   }) {
+    _authGeneration++;
     _cachedAccessToken = accessToken;
     _cachedRefreshToken = refreshToken;
     _tokenExpiry = expiry;
     _inFlightTokenRequest = null;
+    _initFuture = null;
   }
 }
 

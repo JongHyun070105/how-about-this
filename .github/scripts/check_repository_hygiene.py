@@ -43,8 +43,14 @@ def main() -> int:
         if home_prefix in text and path not in LOCAL_PATH_FIXTURES:
             failures.append(f"developer-local absolute path: {path}")
 
-    for workflow in sorted((ROOT / ".github/workflows").glob("*.yml")):
+    workflows_dir = ROOT / ".github/workflows"
+    workflow_files = sorted(
+        [*workflows_dir.glob("*.yml"), *workflows_dir.glob("*.yaml")]
+    )
+    for workflow in workflow_files:
         for line_number, line in enumerate(workflow.read_text().splitlines(), 1):
+            if line.lstrip().startswith("#"):
+                continue
             match = ACTION_USE.search(line)
             if not match:
                 continue

@@ -2,14 +2,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:review_ai/utils/responsive.dart';
-import 'package:review_ai/utils/network_utils.dart';
 import 'package:review_ai/data/models/food_category.dart';
 import 'package:review_ai/data/models/food_recommendation.dart';
-import 'package:review_ai/presentation/providers/app_providers.dart';
 import 'package:review_ai/presentation/providers/food_providers.dart';
 import 'package:review_ai/presentation/viewmodels/today_recommendation_viewmodel.dart';
 import 'package:review_ai/presentation/widgets/category_card.dart';
-import 'package:review_ai/presentation/widgets/common/app_dialogs.dart';
 import 'package:review_ai/presentation/widgets/common/skeleton_loader.dart';
 import 'package:review_ai/services/weather_service.dart';
 import 'package:review_ai/presentation/widgets/common/banner_ad_widget.dart';
@@ -159,61 +156,19 @@ class TodayRecommendationBody extends ConsumerWidget {
     WidgetRef ref,
     FoodCategory category,
   ) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOutBack,
-      child: CategoryCard(
-        category: category,
-        onTap: () => _handleCategoryTap(context, ref, category),
-      ),
+    return CategoryCard(
+      category: category,
+      onTap: () => _handleCategoryTap(context, ref, category),
     );
   }
 
-  Future<void> _handleCategoryTap(
+  void _handleCategoryTap(
     BuildContext context,
     WidgetRef ref,
     FoodCategory category,
-  ) async {
+  ) {
     final isLoading = ref.read(todayRecommendationViewModelProvider);
-    if (isLoading) return;
-
-    final connected = await NetworkUtils.checkInternetConnectivity();
-    if (!context.mounted) return;
-    if (!connected) {
-      showAppDialog(
-        context,
-        title: '네트워크 오류',
-        message: '인터넷 연결을 확인해주세요.',
-        isError: true,
-      );
-      return;
-    }
-
-    final usageTrackingService = ref.read(usageTrackingServiceProvider);
-    final hasReachedLimit = await usageTrackingService
-        .hasReachedTotalRecommendationLimit();
-    if (!context.mounted) return;
-
-    if (hasReachedLimit) {
-      showAppDialog(
-        context,
-        title: '일일 추천 한도 초과',
-        message: '오늘의 음식 추천 한도에 도달했습니다. 내일 다시 이용해주세요!',
-      );
-      return;
-    }
-
-    final incremented = await usageTrackingService
-        .incrementTotalRecommendationCount();
-    if (!context.mounted) return;
-    if (!incremented) {
-      showAppDialog(
-        context,
-        title: '일일 추천 한도 초과',
-        message: '오늘의 음식 추천 한도에 도달했습니다. 내일 다시 이용해주세요!',
-      );
-      return;
-    }
+    if (isLoading || !context.mounted) return;
 
     onStartLoadingRotation();
     unawaited(

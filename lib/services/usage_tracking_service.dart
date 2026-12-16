@@ -32,6 +32,15 @@ class UsageTrackingService {
   /// 세션 내 날짜 체크 캐싱 (동일 날짜 내에서 반복 서버 시간 조회를 방지)
   String? _lastCheckedDate;
 
+  /// 동시 읽기/증가/리셋 간 레이스 방지 직렬화 큐
+  Future<void> _operationQueue = Future<void>.value();
+
+  Future<T> _runLocked<T>(Future<T> Function() action) {
+    final future = _operationQueue.then((_) => action());
+    _operationQueue = future.then<void>((_) {}, onError: (_) {});
+    return future;
+  }
+
   int get _maxReviewsPerDay => _remoteConfigService.maxDailyAiReviews;
   int get _maxTotalRecommendationsPerDay =>
       _remoteConfigService.maxDailyRecommendations;
@@ -88,6 +97,7 @@ class UsageTrackingService {
       }
 
       final lastAccessTimestamp = _cachedLastAccessTimestamp;
+      final lastResetDateStr = _cachedLastResetDate;
 
       if (lastAccessTimestamp != null &&
           lastAccessTimestamp > 0 &&
@@ -96,19 +106,26 @@ class UsageTrackingService {
         LoggerService.d(
           'Time manipulation detected! Last access was ${diff}ms in the future',
         );
+        // 시간이 과거로 이동한 경우 카운터를 초기화하거나 마지막 접근 시각을 되돌리지 않음
+        return;
       }
 
-      final lastResetDateStr = _cachedLastResetDate;
-
-      if (lastResetDateStr != null && lastResetDateStr == serverDateStr) {
-        // 같은 날이면 초기화하지 않음, 캐시 업데이트 후 리턴
-        _lastCheckedDate = serverDateStr;
-        _cachedLastAccessTimestamp = serverTimestamp;
-        await _storageService.setValue(
-          _usageDataFile,
-          _lastAccessTimestampKey,
-          serverTimestamp,
-        );
+      if (lastResetDateStr != null &&
+          lastResetDateStr.isNotEmpty &&
+          serverDateStr.compareTo(lastResetDateStr) <= 0) {
+        // 같은 날이거나 과거 날짜이면 초기화하지 않음, 캐시 업데이트 후 리턴
+        if (serverDateStr == lastResetDateStr) {
+          _lastCheckedDate = serverDateStr;
+        }
+        if (lastAccessTimestamp == null ||
+            serverTimestamp > lastAccessTimestamp) {
+          _cachedLastAccessTimestamp = serverTimestamp;
+          await _storageService.setValue(
+            _usageDataFile,
+            _lastAccessTimestampKey,
+            serverTimestamp,
+          );
+        }
         return;
       }
 
@@ -141,8 +158,12 @@ class UsageTrackingService {
       await _ensureCached();
       final lastResetDateStr = _cachedLastResetDate;
 
-      if (lastResetDateStr != null && lastResetDateStr == nowDateStr) {
-        _lastCheckedDate = nowDateStr;
+      if (lastResetDateStr != null &&
+          lastResetDateStr.isNotEmpty &&
+          nowDateStr.compareTo(lastResetDateStr) <= 0) {
+        if (nowDateStr == lastResetDateStr) {
+          _lastCheckedDate = nowDateStr;
+        }
         return;
       }
 
@@ -160,7 +181,7 @@ class UsageTrackingService {
   }
 
   /// 리뷰 생성 횟수를 증가시키고 제한을 확인합니다.
-  Future<bool> incrementReviewCount() async {
+  Future<bool> incrementReviewCount() => _runLocked(() async {
     await _resetCountsIfNewDay();
     final int currentCount = _cachedReviewCount ?? 0;
 
@@ -175,10 +196,10 @@ class UsageTrackingService {
       return true;
     }
     return false;
-  }
+  });
 
   /// 총 추천 사용 횟수를 증가시키고 제한을 확인합니다.
-  Future<bool> incrementTotalRecommendationCount() async {
+  Future<bool> incrementTotalRecommendationCount() => _runLocked(() async {
     await _resetCountsIfNewDay();
     final int currentCount = _cachedTotalRecommendationCount ?? 0;
 
@@ -193,58 +214,63 @@ class UsageTrackingService {
       return true;
     }
     return false;
-  }
+  });
 
-  /// 현재 리뷰 생성 횟수를 가져옵니다.
-  Future<int> getReviewCount() async {
+  Future<int> _getReviewCountUnlocked() async {
     await _resetCountsIfNewDay();
     return _cachedReviewCount ?? 0;
   }
 
-  /// 총 추천 사용 횟수를 가져옵니다.
-  Future<int> getTotalRecommendationCount() async {
+  Future<int> _getTotalRecommendationCountUnlocked() async {
     await _resetCountsIfNewDay();
     return _cachedTotalRecommendationCount ?? 0;
   }
 
+  /// 현재 리뷰 생성 횟수를 가져옵니다.
+  Future<int> getReviewCount() => _runLocked(_getReviewCountUnlocked);
+
+  /// 총 추천 사용 횟수를 가져옵니다.
+  Future<int> getTotalRecommendationCount() =>
+      _runLocked(_getTotalRecommendationCountUnlocked);
+
   /// 남은 추천 사용 가능 횟수를 반환합니다.
-  Future<int> getRemainingRecommendationCount() async {
-    final used = await getTotalRecommendationCount();
+  Future<int> getRemainingRecommendationCount() => _runLocked(() async {
+    final used = await _getTotalRecommendationCountUnlocked();
     return (_maxTotalRecommendationsPerDay - used).clamp(
       0,
       _maxTotalRecommendationsPerDay,
     );
-  }
+  });
 
   /// 남은 총 추천 사용 가능 횟수를 반환합니다.
   /// [getRemainingRecommendationCount]와 동일한 기능입니다.
-  Future<int> getRemainingTotalRecommendationCount() async {
+  Future<int> getRemainingTotalRecommendationCount() {
     return getRemainingRecommendationCount();
   }
 
   /// 남은 리뷰 생성 가능 횟수를 반환합니다.
-  Future<int> getRemainingReviewCount() async {
-    final used = await getReviewCount();
+  Future<int> getRemainingReviewCount() => _runLocked(() async {
+    final used = await _getReviewCountUnlocked();
     return (_maxReviewsPerDay - used).clamp(0, _maxReviewsPerDay);
-  }
+  });
 
   /// 리뷰 생성 제한에 도달했는지 확인합니다.
-  Future<bool> hasReachedReviewLimit() async {
-    return await getReviewCount() >= _maxReviewsPerDay;
-  }
+  Future<bool> hasReachedReviewLimit() => _runLocked(() async {
+    return await _getReviewCountUnlocked() >= _maxReviewsPerDay;
+  });
 
   /// 총 추천 사용 제한에 도달했는지 확인합니다.
-  Future<bool> hasReachedTotalRecommendationLimit() async {
-    return await getTotalRecommendationCount() >=
+  Future<bool> hasReachedTotalRecommendationLimit() => _runLocked(() async {
+    return await _getTotalRecommendationCountUnlocked() >=
         _maxTotalRecommendationsPerDay;
-  }
+  });
 
   /// 모든 사용량 카운트를 강제로 초기화합니다 (테스트 또는 디버그용).
-  Future<void> forceResetAllCounts() async {
+  Future<void> forceResetAllCounts() => _runLocked(() async {
     _lastCheckedDate = null;
     clearCache();
     await _storageService.clearFile(_usageDataFile);
-  }
+  });
 
   /// 캐시 초기화 (테스트 및 초기화 용도)
   void clearCache() {

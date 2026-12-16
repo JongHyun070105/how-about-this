@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
+import 'package:review_ai/core/utils/logger_service.dart';
 
 /// 앱의 데이터를 파일로 안전하게 저장하고 불러오는 서비스
 class PersistentStorageService {
@@ -65,7 +66,13 @@ class PersistentStorageService {
         }
         return {};
       }
-      final decoded = json.decode(contents) as Map<String, dynamic>;
+      final decoded = json.decode(contents);
+      if (decoded is! Map<String, dynamic>) {
+        if (cacheEnabled) {
+          _memoryCache[fileName] = {};
+        }
+        return {};
+      }
       if (cacheEnabled) {
         _memoryCache[fileName] = decoded;
       }
@@ -81,27 +88,40 @@ class PersistentStorageService {
 
   /// 데이터를 Map 형태로 파일에 안전하게(원자적으로) 저장
   Future<void> _writeData(String fileName, Map<String, dynamic> data) async {
-    if (cacheEnabled) {
-      _memoryCache[fileName] = Map<String, dynamic>.from(data);
-    }
+    File? tempFile;
     try {
       final file = await _getLocalFile(fileName);
       final encoded = json.encode(data);
-      final tempFile = File('${file.path}.tmp');
+      tempFile = File('${file.path}.tmp');
       await tempFile.writeAsString(encoded, flush: true);
       await tempFile.rename(file.path);
-    } catch (e) {
-      // 파일 쓰기 실패. 에러 로그 등을 추가할 수 있음
+      if (cacheEnabled) {
+        _memoryCache[fileName] = Map<String, dynamic>.from(data);
+      }
+    } catch (e, stack) {
+      LoggerService.e('Failed to write persistent file: $fileName', e, stack);
+      if (tempFile != null) {
+        try {
+          if (await tempFile.exists()) {
+            await tempFile.delete();
+          }
+        } catch (_) {}
+      }
     }
   }
 
   /// 특정 키에 해당하는 값을 파일에서 가져오기
   Future<T?> getValue<T>(String fileName, String key) async {
-    final data = await _readData(fileName);
-    if (data.containsKey(key)) {
-      return data[key] as T?;
+    final Map<String, dynamic> data;
+    if (cacheEnabled &&
+        _memoryCache.containsKey(fileName) &&
+        !_fileLocks.containsKey(fileName)) {
+      data = _memoryCache[fileName]!;
+    } else {
+      data = await _runSerialized(fileName, () => _readData(fileName));
     }
-    return null;
+    final value = data[key];
+    return value is T ? value : null;
   }
 
   /// 특정 키와 값을 파일에 저장하기

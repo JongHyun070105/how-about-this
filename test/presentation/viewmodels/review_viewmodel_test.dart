@@ -192,4 +192,84 @@ void main() {
     expect(container.read(reviewProvider).isLoading, isFalse);
     container.dispose();
   });
+
+  testWidgets('광고 시청 중 프리페치 Future가 먼저 실패해도 미처리 예외 없이 안전하게 오류 다이얼로그를 표시한다', (
+    tester,
+  ) async {
+    final adCompleter = Completer<bool>();
+    final prefetchCompleter = Completer<List<String>>();
+
+    final container = ProviderContainer(
+      overrides: [
+        generateReviewUseCaseProvider.overrideWith(
+          (ref) => _GenerateReviewUseCaseFake(
+            onCall: () => prefetchCompleter.future,
+          ),
+        ),
+        usageTrackingServiceProvider.overrideWithValue(
+          _FakeUsageTrackingService(reached: false),
+        ),
+        adServiceProvider.overrideWith(
+          (ref) => _CompleterAdService(adCompleter),
+        ),
+      ],
+    );
+    BuildContext? buildContext;
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) {
+              buildContext = context;
+              return const Scaffold(body: SizedBox.shrink());
+            },
+          ),
+        ),
+      ),
+    );
+
+    final notifier = container.read(reviewProvider.notifier);
+    notifier.setFoodName('치킨');
+    notifier.setDeliveryRating(5);
+    notifier.setTasteRating(5);
+    notifier.setPortionRating(5);
+    notifier.setPriceRating(5);
+
+    final genFuture = container
+        .read(reviewViewModelProvider.notifier)
+        .generateReviews(buildContext!);
+    await tester.pump();
+
+    // 광고 재생 중에 프리페치 Future가 먼저 실패
+    prefetchCompleter.completeError(Exception('network dropped mid-ad'));
+    await tester.pump();
+
+    // 이후 광고 시청 완료
+    adCompleter.complete(true);
+    await genFuture;
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(container.read(reviewProvider).generatedReviews, isEmpty);
+    expect(container.read(reviewProvider).isLoading, isFalse);
+    container.dispose();
+  });
+}
+
+class _CompleterAdService extends AdService {
+  final Completer<bool> _completer;
+
+  _CompleterAdService(this._completer) : super(autoLoad: false);
+
+  @override
+  Future<bool> showAdWithRetry({
+    required Function onUserEarnedReward,
+    required Function(String) onAdFailedToLoad,
+  }) async {
+    final shown = await _completer.future;
+    if (shown) onUserEarnedReward();
+    return shown;
+  }
 }
