@@ -89,6 +89,14 @@ class SecurityConfig {
     '${AppConstants.apiKeyHiddenPattern}',
     caseSensitive: false,
   );
+  static final RegExp _appCheckHeaderRegex = RegExp(
+    r'(X-Firebase-AppCheck\s*[:=]\s*)[^\s,;]+',
+    caseSensitive: false,
+  );
+  static final RegExp _coordQueryRegex = RegExp(
+    r'([?&](?:lat|lon|lng|x|y)=)[^&\s]+',
+    caseSensitive: false,
+  );
   static final RegExp _tokenHiddenRegex = RegExp(
     r'(?:access_?token|refresh_?token|token)\s*[:=]\s*[^\s,;]+|'
     '${AppConstants.tokenHiddenPattern}',
@@ -107,6 +115,14 @@ class SecurityConfig {
         .replaceAllMapped(
           _authHeaderTokenRegex,
           (match) => '${match.group(1)} TOKEN_HIDDEN',
+        )
+        .replaceAllMapped(
+          _appCheckHeaderRegex,
+          (match) => '${match.group(1)}TOKEN_HIDDEN',
+        )
+        .replaceAllMapped(
+          _coordQueryRegex,
+          (match) => '${match.group(1)}COORD_HIDDEN',
         )
         .replaceAll(_apiKeyHiddenRegex, 'API_KEY_HIDDEN')
         .replaceAll(_tokenHiddenRegex, 'TOKEN_HIDDEN')

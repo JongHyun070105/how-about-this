@@ -3,10 +3,12 @@ export const MAX_FOOD_INSIGHT_REQUEST_BYTES = 64 * 1024;
 export const MAX_AUTH_REQUEST_BYTES = 8 * 1024;
 
 const MAX_TEXT_CHARS = 20_000;
+const MAX_TOTAL_TEXT_CHARS = 24_000;
 const MAX_IMAGE_BASE64_CHARS = 5_600_000;
+const MAX_IMAGE_PARTS = 1;
 const MAX_OUTPUT_TOKENS = 2_048;
-const MAX_CONTENTS = 4;
-const MAX_PARTS_PER_CONTENT = 8;
+const MAX_CONTENTS = 2;
+const MAX_PARTS_PER_CONTENT = 4;
 const MAX_CATEGORIES = 32;
 const MAX_TOP_FOODS = 20;
 const MAX_LABEL_CHARS = 80;
@@ -44,7 +46,16 @@ function boundedLabel(value, name) {
   if (typeof value !== "string" || value.length === 0 || value.length > MAX_LABEL_CHARS) {
     throw new RequestValidationError(`${name} is invalid`);
   }
-  return value;
+  const sanitized = value
+    .replace(/[\x00-\x1F\x7F]/g, " ")
+    .replace(/```/g, "")
+    .replace(/[<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (sanitized.length === 0 || sanitized.length > MAX_LABEL_CHARS) {
+    throw new RequestValidationError(`${name} is invalid`);
+  }
+  return sanitized;
 }
 
 export async function readJsonWithLimit(request, maxBytes) {
@@ -156,6 +167,9 @@ export function normalizeGeminiRequest(body) {
     throw new RequestValidationError("Invalid contents count");
   }
 
+  let totalTextChars = 0;
+  let totalImageParts = 0;
+
   const contents = body.requestBody.contents.map((content) => {
     if (!isPlainObject(content) || !Array.isArray(content.parts)) {
       throw new RequestValidationError("Invalid content");
@@ -163,7 +177,22 @@ export function normalizeGeminiRequest(body) {
     if (content.parts.length < 1 || content.parts.length > MAX_PARTS_PER_CONTENT) {
       throw new RequestValidationError("Invalid parts count");
     }
-    return { parts: content.parts.map(normalizePart) };
+    const parts = content.parts.map((part) => {
+      const normalized = normalizePart(part);
+      if (Object.hasOwn(normalized, "text")) {
+        totalTextChars += normalized.text.length;
+        if (totalTextChars > MAX_TOTAL_TEXT_CHARS) {
+          throw new RequestValidationError("Total text length exceeds limit");
+        }
+      } else {
+        totalImageParts += 1;
+        if (totalImageParts > MAX_IMAGE_PARTS) {
+          throw new RequestValidationError("Too many image parts");
+        }
+      }
+      return normalized;
+    });
+    return { parts };
   });
 
   return {

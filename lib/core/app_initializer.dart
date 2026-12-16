@@ -59,6 +59,11 @@ class AppInitializer {
     // Firebase Performance & Analytics
     await FirebasePerformance.instance.setPerformanceCollectionEnabled(true);
 
+    // 인증 토큰을 먼저 로드하여 ServerTimeService 등 인증 의존 서비스와의 콜드 스타트 레이스 방지
+    await AuthService.initialize().catchError((e) {
+      LoggerService.e('AuthService initialization failed: $e');
+    });
+
     // 필수 서비스 초기화 (UI 비차단) - 각 서비스별 에러 캡처로 부분 실패 허용
     await Future.wait([
       SecurityInitializer.initialize().catchError((e) {
@@ -67,9 +72,6 @@ class AppInitializer {
       MobileAds.instance.initialize().catchError((e) {
         LoggerService.e('MobileAds initialization failed: $e');
         return InitializationStatus({});
-      }),
-      AuthService.initialize().catchError((e) {
-        LoggerService.e('AuthService initialization failed: $e');
       }),
       RemoteConfigService().initialize().catchError((e) {
         LoggerService.e('RemoteConfigService initialization failed: $e');

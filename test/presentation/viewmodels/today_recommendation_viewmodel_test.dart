@@ -15,6 +15,7 @@ import 'package:review_ai/services/persistent_storage_service.dart';
 import 'package:review_ai/services/remote_config_service.dart';
 import 'package:review_ai/services/usage_tracking_service.dart';
 import 'package:review_ai/services/user_preference_service.dart';
+import 'package:review_ai/utils/network_utils.dart';
 
 class _InMemoryStorage extends PersistentStorageService {
   final Map<String, dynamic> store = {};
@@ -54,10 +55,22 @@ class _CapturingRepository implements RecommendationRepository {
 }
 
 class _FakeUsageService extends UsageTrackingService {
-  _FakeUsageService() : super(RemoteConfigService());
+  int usedCount;
+  final int maxCount;
+
+  _FakeUsageService({this.usedCount = 0, this.maxCount = 40})
+    : super(RemoteConfigService());
 
   @override
-  Future<bool> hasReachedTotalRecommendationLimit() async => false;
+  Future<bool> hasReachedTotalRecommendationLimit() async =>
+      usedCount >= maxCount;
+
+  @override
+  Future<bool> incrementTotalRecommendationCount() async {
+    if (usedCount >= maxCount) return false;
+    usedCount++;
+    return true;
+  }
 }
 
 class _FakeAppReviewService extends Mock implements AppReviewService {
@@ -66,6 +79,13 @@ class _FakeAppReviewService extends Mock implements AppReviewService {
 }
 
 void main() {
+  setUp(() {
+    NetworkUtils.mockConnectivityResult = true;
+  });
+
+  tearDown(() {
+    NetworkUtils.mockConnectivityResult = null;
+  });
   testWidgets('최근 7일 음식 목록을 중복 제거해 전달하고 dispose 후에도 예외 없이 종료된다', (
     tester,
   ) async {
@@ -189,5 +209,122 @@ void main() {
     container.dispose();
     gate.complete(const [domain.FoodRecommendation(name: '갈비탕', imageUrl: '')]);
     await expectLater(tapFuture, completes);
+  });
+
+  testWidgets('마지막 남은 일일 추천 횟수에서도 정상 추천 후 카운트가 1회만 증가한다', (tester) async {
+    UserPreferenceService.setStorageServiceForTesting(_InMemoryStorage());
+    UserPreferenceService.clearCache();
+
+    final usage = _FakeUsageService(usedCount: 39, maxCount: 40);
+    final repo = _CapturingRepository();
+    final container = ProviderContainer(
+      overrides: [
+        usageTrackingServiceProvider.overrideWithValue(usage),
+        appReviewServiceProvider.overrideWithValue(_FakeAppReviewService()),
+        getRecommendationsUseCaseProvider.overrideWithValue(
+          GetRecommendationsUseCase(repo),
+        ),
+      ],
+    );
+    BuildContext? buildContext;
+    var dialogShown = false;
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) {
+              buildContext = context;
+              return const Scaffold(body: SizedBox.shrink());
+            },
+          ),
+        ),
+      ),
+    );
+
+    const category = FoodCategory(
+      name: '한식',
+      imageUrl: 'assets/images/categories/korean.svg',
+      color: Colors.red,
+    );
+
+    await container
+        .read(todayRecommendationViewModelProvider.notifier)
+        .handleCategoryTap(buildContext!, category, (
+          ctx, {
+          required category,
+          required foods,
+          required color,
+        }) {
+          dialogShown = true;
+        });
+
+    expect(dialogShown, isTrue);
+    expect(usage.usedCount, 40);
+    container.dispose();
+  });
+
+  testWidgets('화면이 언마운트된 후 추천 결과가 도착하면 쿼터를 소모하지 않고 중단한다', (tester) async {
+    UserPreferenceService.setStorageServiceForTesting(_InMemoryStorage());
+    UserPreferenceService.clearCache();
+
+    final gate = Completer<List<domain.FoodRecommendation>>();
+    final usage = _FakeUsageService(usedCount: 0, maxCount: 40);
+    final repo = _CapturingRepository(gate: gate);
+    final container = ProviderContainer(
+      overrides: [
+        usageTrackingServiceProvider.overrideWithValue(usage),
+        appReviewServiceProvider.overrideWithValue(_FakeAppReviewService()),
+        getRecommendationsUseCaseProvider.overrideWithValue(
+          GetRecommendationsUseCase(repo),
+        ),
+      ],
+    );
+    BuildContext? buildContext;
+    var dialogShown = false;
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) {
+              buildContext = context;
+              return const Scaffold(body: SizedBox.shrink());
+            },
+          ),
+        ),
+      ),
+    );
+
+    const category = FoodCategory(
+      name: '한식',
+      imageUrl: 'assets/images/categories/korean.svg',
+      color: Colors.red,
+    );
+
+    final tapFuture = container
+        .read(todayRecommendationViewModelProvider.notifier)
+        .handleCategoryTap(buildContext!, category, (
+          ctx, {
+          required category,
+          required foods,
+          required color,
+        }) {
+          dialogShown = true;
+        });
+
+    await tester.pump();
+    // 사용자가 화면을 이탈해 위젯 트리가 언마운트됨
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    gate.complete(const [domain.FoodRecommendation(name: '갈비탕', imageUrl: '')]);
+    await tapFuture;
+
+    expect(dialogShown, isFalse);
+    expect(usage.usedCount, 0);
+    expect(container.read(todayRecommendationViewModelProvider), isFalse);
+    container.dispose();
   });
 }

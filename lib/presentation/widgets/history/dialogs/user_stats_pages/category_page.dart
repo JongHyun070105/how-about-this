@@ -33,7 +33,8 @@ class CategoryPageWidget extends StatelessWidget {
   }
 
   List<Map<String, dynamic>> _buildCategoryList() {
-    final totalSelections = stats['totalSelections'] ?? 0;
+    final rawTotal = stats['totalSelections'];
+    final totalSelections = rawTotal is num ? rawTotal.toInt() : 0;
     if (stats['categoryStats'] == null ||
         stats['categoryStats'] is! Map<String, dynamic>) {
       return [];
@@ -41,19 +42,17 @@ class CategoryPageWidget extends StatelessWidget {
 
     final catStats = Map<String, dynamic>.from(stats['categoryStats']);
     final filteredCats = catStats.entries
-        .where((e) => e.key != '상관없음' && (e.value ?? 0) > 0)
+        .where((e) => e.key != '상관없음' && e.value is num && (e.value as num) > 0)
         .toList();
 
     final denominator = totalSelections > 0
         ? totalSelections
-        : filteredCats.fold<int>(
-            0,
-            (sum, e) => sum + ((e.value ?? 0) as num).toInt(),
-          );
+        : filteredCats.fold<int>(0, (sum, e) => sum + (e.value as num).toInt());
+    if (denominator <= 0) return [];
 
     return filteredCats.map<Map<String, dynamic>>((e) {
-      final count = (e.value ?? 0) as int;
-      final percent = denominator > 0 ? (count / denominator * 100) : 0.0;
+      final count = (e.value as num).toInt();
+      final percent = count / denominator * 100;
       return {'name': e.key, 'count': count, 'percent': percent};
     }).toList();
   }
@@ -102,10 +101,12 @@ class CategoryPageWidget extends StatelessWidget {
       tween: Tween<double>(begin: 0, end: 1),
       curve: Curves.easeOutCubic,
       builder: (context, animationValue, child) {
+        final animatedRadius =
+            screenSize.width * 0.22 * animationValue.clamp(0.05, 1.0);
         return PieChart(
           PieChartData(
             sections: categoryList.map((cat) {
-              final percent = cat['percent'] ?? 0.0;
+              final percent = (cat['percent'] as num?)?.toDouble() ?? 0.0;
               final color =
                   categoryColorMap[cat['name']] ??
                   Theme.of(context).disabledColor;
@@ -113,9 +114,9 @@ class CategoryPageWidget extends StatelessWidget {
 
               return PieChartSectionData(
                 color: color,
-                value: percent * animationValue,
+                value: percent > 0 ? percent : 0.01,
                 title: shouldShowTitle ? '${percent.toStringAsFixed(0)}%' : '',
-                radius: screenSize.width * 0.22,
+                radius: animatedRadius,
                 titleStyle: TextStyle(
                   fontSize: shouldShowTitle ? (percent >= 15 ? 16 : 14) : 0,
                   fontWeight: FontWeight.bold,
@@ -165,29 +166,15 @@ class CategoryPageWidget extends StatelessWidget {
     List<Map<String, dynamic>> categoryList,
   ) {
     return Center(
-      child: Column(
-        children: [
-          Wrap(
-            spacing: 12.0,
-            runSpacing: 8.0,
-            alignment: WrapAlignment.center,
-            children: categoryList
-                .take(4)
-                .map((cat) => _buildLegendItem(context, screenSize, cat))
-                .toList(),
-          ),
-          if (categoryList.length > 4)
-            Wrap(
-              spacing: 12.0,
-              runSpacing: 8.0,
-              alignment: WrapAlignment.center,
-              children: categoryList
-                  .skip(4)
-                  .take(3)
-                  .map((cat) => _buildLegendItem(context, screenSize, cat))
-                  .toList(),
-            ),
-        ],
+      child: SingleChildScrollView(
+        child: Wrap(
+          spacing: 12.0,
+          runSpacing: 8.0,
+          alignment: WrapAlignment.center,
+          children: categoryList
+              .map((cat) => _buildLegendItem(context, screenSize, cat))
+              .toList(),
+        ),
       ),
     );
   }

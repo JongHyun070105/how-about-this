@@ -13,9 +13,9 @@ class ResponsiveHelper {
   late final bool _isSmallScreen;
 
   ResponsiveHelper(this.context) {
-    final mediaQuery = MediaQuery.of(context);
-    _screenWidth = mediaQuery.size.width;
-    _screenHeight = mediaQuery.size.height;
+    final size = MediaQuery.sizeOf(context);
+    _screenWidth = size.width;
+    _screenHeight = size.height;
     _isTablet = _screenWidth >= UiConstants.tabletMinWidth;
     _isSmallScreen = _screenWidth < 600;
   }
@@ -124,9 +124,9 @@ extension ResponsiveExtension on BuildContext {
   ResponsiveHelper get responsive => ResponsiveHelper(this);
 
   bool get isTablet =>
-      MediaQuery.of(this).size.width >= UiConstants.tabletMinWidth;
+      MediaQuery.sizeOf(this).width >= UiConstants.tabletMinWidth;
 
-  double get screenWidth => MediaQuery.of(this).size.width;
+  double get screenWidth => MediaQuery.sizeOf(this).width;
 
-  double get screenHeight => MediaQuery.of(this).size.height;
+  double get screenHeight => MediaQuery.sizeOf(this).height;
 }

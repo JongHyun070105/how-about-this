@@ -30,7 +30,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      pull-requests: write
     concurrency:
       group: qa-${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: true
@@ -38,6 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 20
       - name: Setup Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
@@ -86,20 +86,9 @@ jobs:
       - name: Check formatting
         run: dart format --output=none --set-exit-if-changed .
       - name: Analyze code
-        run: flutter analyze --no-fatal-infos > flutter_analyze.log
-      - name: Setup ReviewDog
-        if: github.event_name == 'pull_request'
-        uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1
-        with:
-          reviewdog_version: v0.21.0
-      - name: Run ReviewDog
-        if: github.event_name == 'pull_request'
-        env:
-          REVIEWDOG_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          reviewdog -efm="    %tinfo • %m • %f:%l:%c • %n" -efm="    %twarning • %m • %f:%l:%c • %n" -efm="    %terror • %m • %f:%l:%c • %n" -name="flutter analyze" -reporter=github-pr-review -filter-mode=added -fail-on-error=false < flutter_analyze.log
+        run: flutter analyze --no-fatal-infos
       - name: Run Flutter tests with coverage
-        run: flutter test --coverage
+        run: flutter test --no-pub --concurrency=2 --coverage
       - name: Run Worker security tests
         working-directory: cloudflare-worker
         run: npm test
@@ -107,6 +96,7 @@ jobs:
         working-directory: cloudflare-worker
         env:
           WRANGLER_SEND_METRICS: 'false'
+          WRANGLER_HIDE_BANNER: 'true'
         run: npm run test:runtime
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -142,6 +132,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 20
       - name: Setup Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -172,6 +163,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
+          umask 077
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
           {
             printf 'storePassword=%s\n' "$ANDROID_KEYSTORE_PASSWORD"
@@ -179,11 +171,6 @@ jobs:
             printf 'keyAlias=%s\n' "$ANDROID_KEY_ALIAS"
             printf 'storeFile=upload-keystore.jks\n'
           } > android/key.properties
-      - name: Decode Play service account
-        if: github.ref == 'refs/heads/main'
-        env:
-          ANDROID_SERVICE_ACCOUNT_JSON_BASE64: ${{ secrets.ANDROID_SERVICE_ACCOUNT_JSON_BASE64 }}
-        run: printf '%s' "$ANDROID_SERVICE_ACCOUNT_JSON_BASE64" | base64 --decode > android/service_account.json
       - name: Build Android app
         run: |
           BUILD_NUMBER=$(( ${{ github.run_number }} + 200 ))
@@ -209,8 +196,9 @@ jobs:
           GCP_SA_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
         run: |
+          umask 077
           printf '%s' "$GCP_SA_KEY" > "$GOOGLE_APPLICATION_CREDENTIALS"
-          npx firebase appdistribution:distribute ../../build/app/outputs/flutter-apk/app-release.apk --app "$FIREBASE_ANDROID_APP_ID" --groups testers
+          npx --no-install firebase appdistribution:distribute ../../build/app/outputs/flutter-apk/app-release.apk --app "$FIREBASE_ANDROID_APP_ID" --groups testers
       - name: Generate release notes
         if: github.ref == 'refs/heads/main'
         run: |
@@ -218,9 +206,19 @@ jobs:
           python3 .github/scripts/generate_release_notes.py "$BUILD_NUMBER"
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - name: Decode Play service account
+        if: github.ref == 'refs/heads/main'
+        env:
+          ANDROID_SERVICE_ACCOUNT_JSON_BASE64: ${{ secrets.ANDROID_SERVICE_ACCOUNT_JSON_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$ANDROID_SERVICE_ACCOUNT_JSON_BASE64" | base64 --decode > android/service_account.json
       - name: Deploy to Play Store
         if: github.ref == 'refs/heads/main'
         working-directory: android
+        env:
+          FASTLANE_SKIP_UPDATE_CHECK: '1'
+          FASTLANE_OPT_OUT_USAGE: '1'
         run: bundle exec fastlane deploy
       - name: Remove materialized credentials
         if: always()

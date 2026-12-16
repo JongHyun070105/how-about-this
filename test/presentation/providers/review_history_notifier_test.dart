@@ -210,7 +210,63 @@ void main() {
       await service.setValues('batch_test.json', {'a': 1, 'b': 'two'});
       expect(await service.getValue<int>('batch_test.json', 'a'), 1);
       expect(await service.getValue<String>('batch_test.json', 'b'), 'two');
+      // 타입 불일치 시 TypeError 대신 null 반환
+      expect(await service.getValue<int>('batch_test.json', 'b'), isNull);
       await service.clearFile('batch_test.json');
+    });
+  });
+
+  group('ReviewHistoryNotifier 동시 삭제 직렬화', () {
+    test('동시에 두 항목을 삭제해도 먼저 삭제된 항목이 복원되지 않는다', () async {
+      final storage = _DelayedStorageService();
+      final t1 = DateTime(2026, 12, 16, 10, 0);
+      final t2 = DateTime(2026, 12, 16, 11, 0);
+      final t3 = DateTime(2026, 12, 16, 12, 0);
+      storage.storedHistory = [
+        ReviewHistoryEntry(
+          foodName: '김치찌개',
+          category: '한식',
+          deliveryRating: 5,
+          tasteRating: 5,
+          portionRating: 5,
+          priceRating: 5,
+          reviewStyle: '재미있게',
+          generatedReviews: const ['맛있어요 1'],
+          createdAt: t1,
+        ).toJson(),
+        ReviewHistoryEntry(
+          foodName: '초밥',
+          category: '일식',
+          deliveryRating: 5,
+          tasteRating: 5,
+          portionRating: 5,
+          priceRating: 5,
+          reviewStyle: '재미있게',
+          generatedReviews: const ['맛있어요 2'],
+          createdAt: t2,
+        ).toJson(),
+        ReviewHistoryEntry(
+          foodName: '피자',
+          category: '양식',
+          deliveryRating: 5,
+          tasteRating: 5,
+          portionRating: 5,
+          priceRating: 5,
+          reviewStyle: '재미있게',
+          generatedReviews: const ['맛있어요 3'],
+          createdAt: t3,
+        ).toJson(),
+      ];
+
+      final notifier = ReviewHistoryNotifier(storageService: storage);
+      storage.loadGate.complete();
+      await notifier.loadHistory();
+      expect(notifier.state.length, 3);
+
+      await Future.wait([notifier.deleteReview(t1), notifier.deleteReview(t2)]);
+
+      expect(notifier.state.map((e) => e.foodName).toList(), ['피자']);
+      notifier.dispose();
     });
   });
 }

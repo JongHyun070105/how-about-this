@@ -12,45 +12,43 @@ void showAppDialog(
 }) {
   if (!context.mounted) return;
 
-  final actions = <Widget>[
-    // 취소/기본 버튼
-    CupertinoDialogAction(
-      isDefaultAction: onConfirm == null, // 확인 액션이 없으면 이것이 기본 버튼
-      onPressed: () => Navigator.of(context).pop(),
-      child: Text(
-        onConfirm != null ? '나중에' : cancelButtonText,
-        style: TextStyle(
-          fontFamily: 'SCDream',
-          color: Theme.of(context).primaryColor,
-        ),
-      ),
-    ),
-  ];
-
-  // 확인 버튼 (예: 업데이트용)
-  if (onConfirm != null && confirmButtonText != null) {
-    actions.add(
-      CupertinoDialogAction(
-        isDefaultAction: true,
-        onPressed: () {
-          Navigator.of(context).pop();
-          onConfirm();
-        },
-        child: Text(
-          confirmButtonText,
-          style: TextStyle(
-            fontFamily: 'SCDream',
-            fontWeight: FontWeight.bold,
-            color: Theme.of(context).primaryColor,
-          ),
-        ),
-      ),
-    );
-  }
-
   showCupertinoDialog(
     context: context,
-    builder: (BuildContext context) {
+    builder: (BuildContext dialogContext) {
+      final primaryColor = Theme.of(dialogContext).primaryColor;
+      final actions = <Widget>[
+        // 취소/기본 버튼
+        CupertinoDialogAction(
+          isDefaultAction: onConfirm == null, // 확인 액션이 없으면 이것이 기본 버튼
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: Text(
+            onConfirm != null ? '나중에' : cancelButtonText,
+            style: TextStyle(fontFamily: 'SCDream', color: primaryColor),
+          ),
+        ),
+      ];
+
+      // 확인 버튼 (예: 업데이트용)
+      if (onConfirm != null && confirmButtonText != null) {
+        actions.add(
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              onConfirm();
+            },
+            child: Text(
+              confirmButtonText,
+              style: TextStyle(
+                fontFamily: 'SCDream',
+                fontWeight: FontWeight.bold,
+                color: primaryColor,
+              ),
+            ),
+          ),
+        );
+      }
+
       return CupertinoAlertDialog(
         title: Text(
           title,
