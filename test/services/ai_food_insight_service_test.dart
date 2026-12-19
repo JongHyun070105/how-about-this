@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -231,6 +232,79 @@ void main() {
 
       expect(result.isAi, isTrue);
       expect(result.message, '최근 한식을 자주 즐기셨네요! 오늘은 가벼운 샐러드 어떠세요? 🌱');
+    });
+
+    test('동일 요약에 대한 동시 getInsight 요청은 단일 HTTP 호출을 공유한다', () async {
+      final completer = Completer<http.Response>();
+      var apiCallCount = 0;
+      final service = AiFoodInsightService();
+      service.clearCache();
+      service.setClientForTesting(
+        MockClient((request) {
+          apiCallCount++;
+          return completer.future;
+        }),
+      );
+
+      final history = <ReviewHistoryEntry>[
+        _createEntry(foodName: '비빔밥', category: '한식'),
+      ];
+      final future1 = service.getInsight(history);
+      final future2 = service.getInsight(history);
+
+      completer.complete(
+        http.Response(
+          json.encode({'insight': '공유된 인사이트', 'cached': false}),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      );
+
+      final results = await Future.wait([future1, future2]);
+      expect(apiCallCount, 1);
+      expect(results[0].message, '공유된 인사이트');
+      expect(results[1].message, '공유된 인사이트');
+    });
+
+    test('느린 이전 요청이 최신 요청보다 늦게 끝나도 최신 캐시를 덮어쓰지 않는다', () async {
+      final slowCompleter = Completer<http.Response>();
+      var callCount = 0;
+      final service = AiFoodInsightService();
+      service.clearCache();
+      service.setClientForTesting(
+        MockClient((request) {
+          callCount++;
+          if (callCount == 1) return slowCompleter.future;
+          return Future.value(
+            http.Response(
+              json.encode({'insight': '최신 인사이트', 'cached': false}),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            ),
+          );
+        }),
+      );
+
+      final historyA = [_createEntry(foodName: '김치찌개', category: '한식')];
+      final historyB = [_createEntry(foodName: '초밥', category: '일식')];
+
+      final slowFuture = service.getInsight(historyA);
+      final freshResult = await service.getInsight(historyB);
+      expect(freshResult.message, '최신 인사이트');
+
+      slowCompleter.complete(
+        http.Response(
+          json.encode({'insight': '오래된 인사이트', 'cached': false}),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      );
+      await slowFuture;
+
+      // historyB 캐시는 그대로 유지되어야 하며 추가 HTTP 호출이 없어야 함
+      final cachedB = await service.getInsight(historyB);
+      expect(cachedB.message, '최신 인사이트');
+      expect(callCount, 2);
     });
   });
 

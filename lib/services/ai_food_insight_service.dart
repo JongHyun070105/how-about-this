@@ -42,6 +42,17 @@ class AiFoodInsightService {
   String? _cachedInsight;
   DateTime? _cachedAt;
   String? _cachedSummaryKey;
+  final Map<String, Future<AiInsightResult>> _inFlight = {};
+  int _requestGeneration = 0;
+
+  @visibleForTesting
+  void clearCache() {
+    _requestGeneration++;
+    _cachedInsight = null;
+    _cachedAt = null;
+    _cachedSummaryKey = null;
+    _inFlight.clear();
+  }
 
   /// AI 인사이트 가져오기
   ///
@@ -74,13 +85,43 @@ class AiFoodInsightService {
       }
     }
 
+    if (!forceRefresh) {
+      final existing = _inFlight[summaryKey];
+      if (existing != null) {
+        return existing;
+      }
+    }
+
+    final generation = ++_requestGeneration;
+    final requestFuture = _resolveInsight(
+      history: history,
+      summary: summary,
+      summaryKey: summaryKey,
+      generation: generation,
+    );
+    _inFlight[summaryKey] = requestFuture;
+    return requestFuture.whenComplete(() {
+      if (identical(_inFlight[summaryKey], requestFuture)) {
+        _inFlight.remove(summaryKey);
+      }
+    });
+  }
+
+  Future<AiInsightResult> _resolveInsight({
+    required List<ReviewHistoryEntry> history,
+    required Map<String, dynamic> summary,
+    required String summaryKey,
+    required int generation,
+  }) async {
     try {
       final insight = await _fetchAiInsight(summary);
 
       if (insight != null) {
-        _cachedInsight = insight;
-        _cachedAt = DateTime.now();
-        _cachedSummaryKey = summaryKey;
+        if (generation == _requestGeneration) {
+          _cachedInsight = insight;
+          _cachedAt = DateTime.now();
+          _cachedSummaryKey = summaryKey;
+        }
         return AiInsightResult(message: insight, isAi: true);
       }
     } catch (e) {
@@ -133,11 +174,15 @@ class AiFoodInsightService {
 
     if (response.statusCode == 200) {
       final data = jsonDecode(utf8.decode(response.bodyBytes));
-      final insight = data['insight'] as String?;
+      final insight = data is Map<String, dynamic>
+          ? data['insight'] as String?
+          : null;
 
       if (insight != null && insight.isNotEmpty) {
         if (kDebugMode) {
-          LoggerService.d('AI 인사이트 수신 (캐시: ${data['cached']}): $insight');
+          LoggerService.d(
+            'AI 인사이트 수신 (캐시: ${(data as Map<String, dynamic>)['cached']}): $insight',
+          );
         }
         return insight;
       }

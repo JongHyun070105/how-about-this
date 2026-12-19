@@ -45,6 +45,7 @@ class ReviewState {
 
   ReviewState copyWith({
     File? image,
+    bool clearImage = false,
     String? foodName,
     String? restaurantName,
     String? category,
@@ -58,7 +59,7 @@ class ReviewState {
     List<String>? generatedReviews,
   }) {
     return ReviewState(
-      image: image ?? this.image,
+      image: clearImage ? null : (image ?? this.image),
       foodName: foodName ?? this.foodName,
       restaurantName: restaurantName ?? this.restaurantName,
       category: category ?? this.category,

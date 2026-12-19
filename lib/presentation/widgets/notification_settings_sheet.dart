@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:review_ai/core/utils/logger_service.dart';
 import 'package:review_ai/services/notification_service.dart';
 import 'package:review_ai/services/cache_service.dart';
 import 'package:review_ai/presentation/widgets/settings/notification_tile.dart';
@@ -31,6 +32,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
   bool _lunchEnabled = false;
   bool _dinnerEnabled = false;
   bool _isLoading = true;
+  bool _isBusy = false;
   bool _permissionGranted = false;
   String _cacheSize = '계산 중...';
 
@@ -41,22 +43,32 @@ class _SettingsSheetState extends State<SettingsSheet> {
   }
 
   Future<void> _loadSettings() async {
-    final lunch = await _notificationService.isLunchNotificationEnabled();
-    final dinner = await _notificationService.isDinnerNotificationEnabled();
-    final hasPermission = await _notificationService.hasPermission();
+    try {
+      final lunch = await _notificationService.isLunchNotificationEnabled();
+      final dinner = await _notificationService.isDinnerNotificationEnabled();
+      final hasPermission = await _notificationService.hasPermission();
 
-    // 캐시 용량 계산
-    final bytes = await _cacheService.calculateTotalCacheSize();
-    final mbString = _cacheService.formatBytesToMB(bytes);
+      // 캐시 용량 계산
+      final bytes = await _cacheService.calculateTotalCacheSize();
+      final mbString = _cacheService.formatBytesToMB(bytes);
 
-    if (mounted) {
-      setState(() {
-        _lunchEnabled = lunch;
-        _dinnerEnabled = dinner;
-        _permissionGranted = hasPermission;
-        _cacheSize = mbString;
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _lunchEnabled = lunch;
+          _dinnerEnabled = dinner;
+          _permissionGranted = hasPermission;
+          _cacheSize = mbString;
+        });
+      }
+    } catch (e, stack) {
+      LoggerService.e('설정 로드 중 오류 발생', e, stack);
+      if (mounted) {
+        setState(() => _cacheSize = '확인 불가');
+      }
+    } finally {
+      if (mounted && _isLoading) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -87,72 +99,99 @@ class _SettingsSheetState extends State<SettingsSheet> {
   }
 
   Future<void> _toggleLunch(bool value) async {
-    // 알림을 켤 때만 권한 체크
-    if (value) {
-      final hasPermission = await _ensurePermission();
-      if (!hasPermission) {
-        // 권한이 없으면 다시 꺼진 상태로 유지
-        if (mounted) setState(() => _lunchEnabled = false);
-        return;
+    if (_isBusy) return;
+    _isBusy = true;
+    try {
+      // 알림을 켤 때만 권한 체크
+      if (value) {
+        final hasPermission = await _ensurePermission();
+        if (!hasPermission) {
+          // 권한이 없으면 다시 꺼진 상태로 유지
+          if (mounted) setState(() => _lunchEnabled = false);
+          return;
+        }
       }
-    }
 
-    await _notificationService.toggleLunchNotification(value);
-    // 설정 변경 후 전체 상태 다시 로드하여 확실하게 UI 반영
-    await _loadSettings();
+      await _notificationService.toggleLunchNotification(value);
+      // 설정 변경 후 전체 상태 다시 로드하여 확실하게 UI 반영
+      await _loadSettings();
+    } catch (e, stack) {
+      LoggerService.e('점심 알림 설정 변경 실패', e, stack);
+    } finally {
+      _isBusy = false;
+    }
   }
 
   Future<void> _toggleDinner(bool value) async {
-    // 알림을 켤 때만 권한 체크
-    if (value) {
-      final hasPermission = await _ensurePermission();
-      if (!hasPermission) {
-        // 권한이 없으면 다시 꺼진 상태로 유지
-        if (mounted) setState(() => _dinnerEnabled = false);
-        return;
+    if (_isBusy) return;
+    _isBusy = true;
+    try {
+      // 알림을 켤 때만 권한 체크
+      if (value) {
+        final hasPermission = await _ensurePermission();
+        if (!hasPermission) {
+          // 권한이 없으면 다시 꺼진 상태로 유지
+          if (mounted) setState(() => _dinnerEnabled = false);
+          return;
+        }
       }
-    }
 
-    await _notificationService.toggleDinnerNotification(value);
-    // 설정 변경 후 전체 상태 다시 로드하여 확실하게 UI 반영
-    await _loadSettings();
+      await _notificationService.toggleDinnerNotification(value);
+      // 설정 변경 후 전체 상태 다시 로드하여 확실하게 UI 반영
+      await _loadSettings();
+    } catch (e, stack) {
+      LoggerService.e('저녁 알림 설정 변경 실패', e, stack);
+    } finally {
+      _isBusy = false;
+    }
   }
 
   Future<void> _confirmAndClearCache() async {
-    final confirmed = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (context) => CupertinoAlertDialog(
-        title: const Text('캐시 지우기', style: TextStyle(fontFamily: 'SCDream')),
-        content: const Text(
-          '앱에 임시로 저장된 이미지와 데이터를 지웁니다.\n앱 사용 속도가 일시적으로 느려질 수 있습니다.',
-          style: TextStyle(fontFamily: 'SCDream'),
+    if (_isBusy) return;
+    _isBusy = true;
+    try {
+      final confirmed = await showCupertinoDialog<bool>(
+        context: context,
+        builder: (dialogContext) => CupertinoAlertDialog(
+          title: const Text('캐시 지우기', style: TextStyle(fontFamily: 'SCDream')),
+          content: const Text(
+            '앱에 임시로 저장된 이미지와 데이터를 지웁니다.\n앱 사용 속도가 일시적으로 느려질 수 있습니다.',
+            style: TextStyle(fontFamily: 'SCDream'),
+          ),
+          actions: [
+            CupertinoDialogAction(
+              child: const Text('취소', style: TextStyle(fontFamily: 'SCDream')),
+              onPressed: () => Navigator.pop(dialogContext, false),
+            ),
+            CupertinoDialogAction(
+              isDestructiveAction: true,
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('지우기', style: TextStyle(fontFamily: 'SCDream')),
+            ),
+          ],
         ),
-        actions: [
-          CupertinoDialogAction(
-            child: const Text('취소', style: TextStyle(fontFamily: 'SCDream')),
-            onPressed: () => Navigator.pop(context, false),
-          ),
-          CupertinoDialogAction(
-            isDestructiveAction: true,
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('지우기', style: TextStyle(fontFamily: 'SCDream')),
-          ),
-        ],
-      ),
-    );
+      );
 
-    if (confirmed == true && mounted) {
-      setState(() => _isLoading = true);
-      await _cacheService.clearAllCache();
-      await _loadSettings(); // 다시 캐시 용량 산정 (0MB 확인용)
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('캐시를 모두 지웠습니다.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+      if (confirmed == true && mounted) {
+        setState(() => _isLoading = true);
+        await _cacheService.clearAllCache();
+        await _loadSettings(); // 다시 캐시 용량 산정 (0MB 확인용)
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('캐시를 모두 지웠습니다.'),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
       }
+    } catch (e, stack) {
+      LoggerService.e('캐시 정리 중 오류 발생', e, stack);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    } finally {
+      _isBusy = false;
     }
   }
 

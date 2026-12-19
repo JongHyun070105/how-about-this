@@ -234,5 +234,73 @@ void main() {
 
       service.dispose();
     });
+
+    test(
+      '사용자가 보상 전 광고를 조기 종료하면 showAdWithRetry는 추가 광고를 띄우지 않고 즉시 종료한다',
+      () async {
+        var showCount = 0;
+        var failedCallbacks = 0;
+        final service = AdService(
+          autoLoad: false,
+          adLoader:
+              ({
+                required adUnitId,
+                required request,
+                required rewardedAdLoadCallback,
+              }) async {
+                final ad = _FakeRewardedAd();
+                ad.onShow = (_, callback) async {
+                  showCount++;
+                  callback?.onAdShowedFullScreenContent?.call(ad);
+                  // 보상 없이 사용자가 조기 닫기
+                  callback?.onAdDismissedFullScreenContent?.call(ad);
+                };
+                rewardedAdLoadCallback.onAdLoaded(ad);
+              },
+        );
+
+        final result = await service.showAdWithRetry(
+          onUserEarnedReward: () {},
+          onAdFailedToLoad: (_) => failedCallbacks++,
+        );
+
+        expect(result, isFalse);
+        expect(showCount, 1);
+        expect(failedCallbacks, 0);
+
+        service.dispose();
+      },
+    );
+
+    test('동시 loadAd() 호출은 1회로 중복 제거되고 중복 onAdLoaded는 네이티브 광고를 정리한다', () async {
+      var loadCalls = 0;
+      RewardedAdLoadCallback? captured;
+      final service = AdService(
+        autoLoad: false,
+        adLoader:
+            ({
+              required adUnitId,
+              required request,
+              required rewardedAdLoadCallback,
+            }) async {
+              loadCalls++;
+              captured = rewardedAdLoadCallback;
+            },
+      );
+
+      await Future.wait([service.loadAd(), service.loadAd()]);
+      expect(loadCalls, 1);
+
+      final firstAd = _FakeRewardedAd();
+      final duplicateAd = _FakeRewardedAd();
+      captured!.onAdLoaded(firstAd);
+      captured!.onAdLoaded(duplicateAd);
+
+      expect(service.state.rewardedAd, same(firstAd));
+      expect(firstAd.disposed, isFalse);
+      expect(duplicateAd.disposed, isTrue);
+
+      service.dispose();
+    });
   });
 }

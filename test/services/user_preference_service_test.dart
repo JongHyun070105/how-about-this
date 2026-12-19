@@ -301,5 +301,52 @@ void main() {
       expect(history.length, 1);
       expect(history.single.foodName, '된장찌개');
     });
+
+    test('동시에 여러 번 recordFoodSelection을 호출해도 기록과 좋아요 카운트가 유실되지 않는다', () async {
+      await Future.wait([
+        UserPreferenceService.recordFoodSelection(
+          foodName: '김치찌개',
+          category: '한식',
+          liked: true,
+        ),
+        UserPreferenceService.recordFoodSelection(
+          foodName: '돈까스',
+          category: '일식',
+          liked: true,
+        ),
+        UserPreferenceService.recordFoodSelection(
+          foodName: '파스타',
+          category: '양식',
+          liked: true,
+        ),
+      ]);
+
+      final history = await UserPreferenceService.getFoodSelectionHistory();
+      expect(history.length, 3);
+      expect(
+        mockStorage.store['user_preferences.json:review_prompt_like_count'],
+        3,
+      );
+    });
+
+    test('이전에 좋아했다가 이후 싫어요로 변경한 음식은 preferredFoods에서 제외된다', () async {
+      final now = DateTime(2026, 12, 19, 12, 0);
+      UserPreferenceService.mockCurrentTime = now;
+
+      await UserPreferenceService.recordFoodSelection(
+        foodName: '김치찌개',
+        category: '한식',
+        liked: true,
+      );
+      await UserPreferenceService.recordFoodSelection(
+        foodName: '김치찌개',
+        category: '한식',
+        liked: false,
+      );
+
+      final analysis = await UserPreferenceService.analyzeUserPreferences();
+      expect(analysis.dislikedFoods, contains('김치찌개'));
+      expect(analysis.preferredFoods, isNot(contains('김치찌개')));
+    });
   });
 }

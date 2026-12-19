@@ -23,11 +23,18 @@ class _FoodInsightCardState extends State<FoodInsightCard> {
   AiInsightResult? _aiInsight;
   bool _isLoadingAi = true;
   int _requestGeneration = 0;
+  Map<String, dynamic>? _cachedSummary;
+  String? _cachedSummaryKey;
 
   @override
   void initState() {
     super.initState();
-    _loadAiInsight();
+    _syncSummary(widget.history);
+    if (widget.history.isNotEmpty) {
+      _loadAiInsight(notifyLoading: false);
+    } else {
+      _isLoadingAi = false;
+    }
   }
 
   @override
@@ -36,27 +43,40 @@ class _FoodInsightCardState extends State<FoodInsightCard> {
     if (widget.history.isEmpty) {
       _requestGeneration++;
       _aiInsight = null;
+      _cachedSummary = null;
+      _cachedSummaryKey = null;
       _isLoadingAi = false;
       return;
     }
-    final newSummary = _summaryKey(widget.history);
-    final oldSummary = _summaryKey(oldWidget.history);
-    if (newSummary != oldSummary) {
-      _loadAiInsight();
+    final previousKey = _cachedSummaryKey;
+    final nextKey = _syncSummary(widget.history);
+    if (nextKey != previousKey) {
+      _isLoadingAi = true;
+      _loadAiInsight(notifyLoading: false);
     }
   }
 
-  String _summaryKey(List<ReviewHistoryEntry> history) {
+  String? _syncSummary(List<ReviewHistoryEntry> history) {
+    if (history.isEmpty) {
+      _cachedSummary = null;
+      _cachedSummaryKey = null;
+      return null;
+    }
     final summary = FoodInsightService.generateSummary(history);
-    summary.remove('insightMessage');
-    return jsonEncode(summary);
+    final keyPayload = Map<String, dynamic>.from(summary)
+      ..remove('insightMessage');
+    _cachedSummary = summary;
+    _cachedSummaryKey = jsonEncode(keyPayload);
+    return _cachedSummaryKey;
   }
 
-  Future<void> _loadAiInsight() async {
+  Future<void> _loadAiInsight({bool notifyLoading = true}) async {
     if (widget.history.isEmpty) return;
 
     final generation = ++_requestGeneration;
-    setState(() => _isLoadingAi = true);
+    if (notifyLoading && mounted) {
+      setState(() => _isLoadingAi = true);
+    }
 
     try {
       final result = await AiFoodInsightService().getInsight(widget.history);
@@ -85,7 +105,8 @@ class _FoodInsightCardState extends State<FoodInsightCard> {
       return const EmptyInsightCard();
     }
 
-    final summary = FoodInsightService.generateSummary(widget.history);
+    final summary =
+        _cachedSummary ?? FoodInsightService.generateSummary(widget.history);
     final categoryFrequency = summary['categoryFrequency'] as Map<String, int>;
     final topFoods = summary['topFoods'] as List<Map<String, dynamic>>;
     final totalReviews = summary['totalReviews'] as int;

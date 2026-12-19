@@ -69,6 +69,22 @@ class UserPreferenceService {
   static List<FoodSelection>? _cachedHistory;
   static List<String>? _cachedDislikedFoods;
 
+  // 쓰기/변경 연산 직렬화 큐 (동시 recordFoodSelection 간 갱신 유실 방지)
+  static Future<void>? _operationQueue;
+
+  static Future<T> _runSerialized<T>(Future<T> Function() action) {
+    final previous = _operationQueue;
+    final future = previous == null ? action() : previous.then((_) => action());
+    final tail = future.then<void>((_) {}, onError: (_) {});
+    _operationQueue = tail;
+    tail.whenComplete(() {
+      if (identical(_operationQueue, tail)) {
+        _operationQueue = null;
+      }
+    });
+    return future;
+  }
+
   /// 캐시 초기화
   @visibleForTesting
   static void clearCache() {
@@ -96,7 +112,7 @@ class UserPreferenceService {
     required String foodName,
     required String category,
     required bool liked,
-  }) async {
+  }) => _runSerialized(() async {
     final selection = FoodSelection(
       foodName: foodName,
       category: category,
@@ -104,7 +120,7 @@ class UserPreferenceService {
       liked: liked,
     );
 
-    final history = await getFoodSelectionHistory();
+    final history = await _getFoodSelectionHistoryUnlocked();
     history.add(selection);
 
     if (history.length > _maxHistorySize) {
@@ -118,7 +134,7 @@ class UserPreferenceService {
       _selectionHistoryKey: history.map((s) => s.toJson()).toList(),
     };
 
-    final dislikedFoods = await getDislikedFoods();
+    final dislikedFoods = await _getDislikedFoodsUnlocked();
     if (!liked) {
       if (!dislikedFoods.contains(foodName)) {
         dislikedFoods.add(foodName);
@@ -140,10 +156,13 @@ class UserPreferenceService {
     }
 
     await _storageService.setValues(_userPrefsFile, updates);
-  }
+  });
 
   // 음식 선택 기록 조회
-  static Future<List<FoodSelection>> getFoodSelectionHistory() async {
+  static Future<List<FoodSelection>> getFoodSelectionHistory() =>
+      _runSerialized(_getFoodSelectionHistoryUnlocked);
+
+  static Future<List<FoodSelection>> _getFoodSelectionHistoryUnlocked() async {
     if (_cachedHistory != null) {
       return List<FoodSelection>.from(_cachedHistory!);
     }
@@ -173,7 +192,10 @@ class UserPreferenceService {
   }
 
   // 싫어하는 음식 목록 조회
-  static Future<List<String>> getDislikedFoods() async {
+  static Future<List<String>> getDislikedFoods() =>
+      _runSerialized(_getDislikedFoodsUnlocked);
+
+  static Future<List<String>> _getDislikedFoodsUnlocked() async {
     if (_cachedDislikedFoods != null) {
       return List<String>.from(_cachedDislikedFoods!);
     }
@@ -193,19 +215,20 @@ class UserPreferenceService {
   }
 
   // 싫어하는 음식에서 제거
-  static Future<void> removeFromDislikedFoods(String foodName) async {
-    final dislikedFoods = await getDislikedFoods();
-    if (!dislikedFoods.remove(foodName)) return;
+  static Future<void> removeFromDislikedFoods(String foodName) =>
+      _runSerialized(() async {
+        final dislikedFoods = await _getDislikedFoodsUnlocked();
+        if (!dislikedFoods.remove(foodName)) return;
 
-    // 메모리 캐시 즉시 업데이트
-    _cachedDislikedFoods = List<String>.from(dislikedFoods);
+        // 메모리 캐시 즉시 업데이트
+        _cachedDislikedFoods = List<String>.from(dislikedFoods);
 
-    await _storageService.setValue(
-      _userPrefsFile,
-      _dislikedFoodsKey,
-      dislikedFoods,
-    );
-  }
+        await _storageService.setValue(
+          _userPrefsFile,
+          _dislikedFoodsKey,
+          dislikedFoods,
+        );
+      });
 
   // 사용자 취향 분석
   static Future<UserPreferenceAnalysis> analyzeUserPreferences() async {
@@ -228,8 +251,9 @@ class UserPreferenceService {
         .where((s) => s.selectedAt.isAfter(thirtyDaysAgo))
         .toList();
 
+    final dislikedSet = dislikedFoods.toSet();
     final likedFoods = recentHistory
-        .where((s) => s.liked)
+        .where((s) => s.liked && !dislikedSet.contains(s.foodName))
         .map((s) => s.foodName)
         .toSet()
         .toList();
@@ -350,13 +374,14 @@ class UserPreferenceService {
     return likeCount > 0 && likeCount % 10 == 0;
   }
 
-  static Future<void> recordReviewPromptDialogShown() async {
-    await _storageService.setValue(
-      _userPrefsFile,
-      _reviewPromptLikeCountKey,
-      0,
-    );
-  }
+  static Future<void> recordReviewPromptDialogShown() =>
+      _runSerialized(() async {
+        await _storageService.setValue(
+          _userPrefsFile,
+          _reviewPromptLikeCountKey,
+          0,
+        );
+      });
 
   /// 요일별 카테고리 선호도 분석
   /// 반환: `Map<int, Map<String, int>>` - 요일(1=월요일...7=일요일) -> 카테고리 -> 횟수
