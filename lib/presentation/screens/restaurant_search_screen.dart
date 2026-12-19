@@ -32,6 +32,7 @@ class _RestaurantSearchScreenState
     extends ConsumerState<RestaurantSearchScreen> {
   BannerAd? _bannerAd;
   bool _isBannerAdLoaded = false;
+  bool _isLaunchingDeliveryApp = false;
 
   @override
   void initState() {
@@ -91,6 +92,9 @@ class _RestaurantSearchScreenState
       if (next.status == RestaurantSearchStatus.noPermission &&
           previous?.status != RestaurantSearchStatus.noPermission) {
         _showPermissionDialog();
+      } else if (previous?.status == RestaurantSearchStatus.noPermission &&
+          next.status == RestaurantSearchStatus.idle) {
+        _searchRestaurants();
       }
     });
 
@@ -109,7 +113,7 @@ class _RestaurantSearchScreenState
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            onPressed: _searchRestaurants,
+            onPressed: searchState.isLoading ? null : _searchRestaurants,
             tooltip: '주변 다시 검색',
           ),
         ],
@@ -186,24 +190,30 @@ class _RestaurantSearchScreenState
     return message;
   }
 
-  void _handleRestaurantTap(KakaoPlace restaurant) {
-    final state = ref.read(restaurantSearchProvider);
-    DeliveryAppLauncher.launch(
-      context,
-      restaurant,
-      currentLat: state.currentLocation?.latitude,
-      currentLng: state.currentLocation?.longitude,
-      showDeliveryAppDialog: _showDeliveryAppDialog,
-    );
+  Future<void> _handleRestaurantTap(KakaoPlace restaurant) async {
+    if (_isLaunchingDeliveryApp) return;
+    _isLaunchingDeliveryApp = true;
+    try {
+      final state = ref.read(restaurantSearchProvider);
+      await DeliveryAppLauncher.launch(
+        context,
+        restaurant,
+        currentLat: state.currentLocation?.latitude,
+        currentLng: state.currentLocation?.longitude,
+        showDeliveryAppDialog: _showDeliveryAppDialog,
+      );
+    } finally {
+      _isLaunchingDeliveryApp = false;
+    }
   }
 
   Future<String?> _showDeliveryAppDialog() {
     return showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('앱 선택'),
         content: DeliveryAppOptionList(
-          onSelect: (value) => Navigator.of(context).pop(value),
+          onSelect: (value) => Navigator.of(dialogContext).pop(value),
         ),
       ),
     );
@@ -211,10 +221,12 @@ class _RestaurantSearchScreenState
 
   Future<void> _showPermissionDialog() async {
     if (!mounted) return;
-    await showDialog(
+    final parentNavigator = Navigator.of(context);
+    final notifier = ref.read(restaurantSearchProvider.notifier);
+    await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('위치 권한 필요'),
         content: const Text(
           '내 주변 맛집을 찾기 위해 위치 권한이 필요합니다.\n설정에서 위치 권한을 허용해주세요.',
@@ -222,15 +234,17 @@ class _RestaurantSearchScreenState
         actions: [
           TextButton(
             onPressed: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).pop();
+              Navigator.of(dialogContext).pop();
+              if (mounted && parentNavigator.canPop()) {
+                parentNavigator.pop();
+              }
             },
             child: const Text('취소'),
           ),
           TextButton(
             onPressed: () {
-              Navigator.of(context).pop();
-              ref.read(restaurantSearchProvider.notifier).openAppSettings();
+              Navigator.of(dialogContext).pop();
+              notifier.openAppSettings();
             },
             child: const Text('설정으로 이동'),
           ),

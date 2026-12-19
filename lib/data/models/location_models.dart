@@ -216,13 +216,19 @@ class RestaurantSearchState {
     RestaurantSearchStatus? status,
     List<KakaoPlace>? restaurants,
     String? errorMessage,
+    bool clearErrorMessage = false,
     UserLocation? currentLocation,
+    bool clearCurrentLocation = false,
   }) {
     return RestaurantSearchState(
       status: status ?? this.status,
       restaurants: restaurants ?? this.restaurants,
-      errorMessage: errorMessage ?? this.errorMessage,
-      currentLocation: currentLocation ?? this.currentLocation,
+      errorMessage: clearErrorMessage
+          ? null
+          : (errorMessage ?? this.errorMessage),
+      currentLocation: clearCurrentLocation
+          ? null
+          : (currentLocation ?? this.currentLocation),
     );
   }
 

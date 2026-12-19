@@ -35,6 +35,7 @@ final restaurantSearchProvider =
 class RestaurantSearchNotifier extends StateNotifier<RestaurantSearchState> {
   final LocationService _locationService;
   final KakaoApiService _kakaoApiService;
+  int _requestGeneration = 0;
 
   RestaurantSearchNotifier(this._locationService, this._kakaoApiService)
     : super(const RestaurantSearchState());
@@ -47,11 +48,16 @@ class RestaurantSearchNotifier extends StateNotifier<RestaurantSearchState> {
     int page = 1,
     int size = 15,
   }) async {
+    final generation = ++_requestGeneration;
     try {
-      state = state.copyWith(status: RestaurantSearchStatus.loading);
+      state = state.copyWith(
+        status: RestaurantSearchStatus.loading,
+        clearErrorMessage: true,
+      );
 
       // 현재 위치 가져오기
       final location = await _locationService.getCurrentLocation();
+      if (!mounted || generation != _requestGeneration) return;
       if (location == null) {
         state = state.copyWith(
           status: RestaurantSearchStatus.noLocation,
@@ -78,6 +84,7 @@ class RestaurantSearchNotifier extends StateNotifier<RestaurantSearchState> {
         page: page,
         size: size,
       );
+      if (!mounted || generation != _requestGeneration) return;
 
       // 검색 결과 필터링 및 정렬 (카테고리 필터링 강화)
       final filteredRestaurants = _kakaoApiService.filterRestaurants(
@@ -96,14 +103,16 @@ class RestaurantSearchNotifier extends StateNotifier<RestaurantSearchState> {
       state = state.copyWith(
         status: RestaurantSearchStatus.success,
         restaurants: sortedRestaurants,
-        errorMessage: null,
+        clearErrorMessage: true,
       );
     } on UserPermissionDeniedException catch (e) {
+      if (!mounted || generation != _requestGeneration) return;
       state = state.copyWith(
         status: RestaurantSearchStatus.noPermission,
         errorMessage: e.message,
       );
     } catch (e) {
+      if (!mounted || generation != _requestGeneration) return;
       state = state.copyWith(
         status: RestaurantSearchStatus.error,
         errorMessage: ErrorHandler.sanitizeMessage(e),
@@ -113,8 +122,10 @@ class RestaurantSearchNotifier extends StateNotifier<RestaurantSearchState> {
 
   /// 위치 권한을 요청합니다.
   Future<void> requestLocationPermission() async {
+    final generation = ++_requestGeneration;
     try {
       final permission = await _locationService.requestLocationPermission();
+      if (!mounted || generation != _requestGeneration) return;
 
       if (permission == LocationPermissionStatus.deniedForever) {
         state = state.copyWith(
@@ -129,13 +140,15 @@ class RestaurantSearchNotifier extends StateNotifier<RestaurantSearchState> {
       } else {
         // 권한이 허용된 경우, 현재 위치 가져오기
         final location = await _locationService.getCurrentLocation();
+        if (!mounted || generation != _requestGeneration) return;
         state = state.copyWith(
           status: RestaurantSearchStatus.idle,
           currentLocation: location,
-          errorMessage: null,
+          clearErrorMessage: true,
         );
       }
     } catch (e) {
+      if (!mounted || generation != _requestGeneration) return;
       state = state.copyWith(
         status: RestaurantSearchStatus.error,
         errorMessage: ErrorHandler.sanitizeMessage(e),
@@ -155,18 +168,21 @@ class RestaurantSearchNotifier extends StateNotifier<RestaurantSearchState> {
 
   /// 검색 상태를 초기화합니다.
   void clearSearch() {
+    _requestGeneration++;
     state = state.copyWith(
       status: RestaurantSearchStatus.idle,
-      restaurants: [],
-      errorMessage: null,
+      restaurants: const [],
+      clearErrorMessage: true,
     );
   }
 
   /// 위치 캐시를 초기화합니다.
   void clearLocationCache() {
+    _requestGeneration++;
     _locationService.clearLocationCache();
     state = state.copyWith(
-      currentLocation: null,
+      clearCurrentLocation: true,
+      clearErrorMessage: true,
       status: RestaurantSearchStatus.idle,
     );
   }

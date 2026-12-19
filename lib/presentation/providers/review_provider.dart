@@ -75,7 +75,7 @@ class ReviewNotifier extends StateNotifier<ReviewState> {
   ReviewNotifier() : super(const ReviewState());
 
   void setImage(File? image) {
-    state = state.copyWith(image: image);
+    state = state.copyWith(image: image, clearImage: image == null);
   }
 
   void setFoodName(String foodName) {

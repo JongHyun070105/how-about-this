@@ -35,10 +35,14 @@ class AdState {
   }
 }
 
+enum _AdShowOutcome { rewarded, dismissed, failed }
+
 // 2. StateNotifier 생성
 class AdService extends StateNotifier<AdState> {
-  Completer<bool>? _adCompleter;
+  Completer<_AdShowOutcome>? _adCompleter;
   bool _rewardReceived = false; // 보상 수령 상태 추가
+  bool _isLoading = false;
+  bool _isShowingFlow = false;
 
   int _retryCount = 0;
   static const int _maxRetries = 3;
@@ -57,40 +61,50 @@ class AdService extends StateNotifier<AdState> {
   }
 
   Future<void> loadAd() async {
-    if (!mounted || state.isAdLoaded || state.isAdShowing) return;
+    if (!mounted || _isLoading || state.isAdLoaded || state.isAdShowing) return;
 
+    _isLoading = true;
     LoggerService.d('광고 로딩 시작... (시도: ${_retryCount + 1})');
 
-    await _loadRewardedAd(
-      adUnitId: SecurityConfig.rewardedAdUnitId,
-      request: const AdRequest(),
-      rewardedAdLoadCallback: RewardedAdLoadCallback(
-        onAdLoaded: (ad) {
-          if (!mounted) {
-            ad.dispose();
-            return;
-          }
-          LoggerService.i('광고 로딩 성공');
-          _retryCount = 0; // 성공 시 재시도 카운트 초기화
-          _retryTimer?.cancel();
-          _configureAdCallbacks(ad);
-          state = state.copyWith(rewardedAd: ad, isAdLoaded: true);
-        },
-        onAdFailedToLoad: (error) {
-          if (!mounted) return;
-          LoggerService.e('광고 로딩 실패: $error');
-          state = state.copyWith(clearRewardedAd: true, isAdLoaded: false);
-          _scheduleRetry();
-        },
-      ),
-    );
+    try {
+      await _loadRewardedAd(
+        adUnitId: SecurityConfig.rewardedAdUnitId,
+        request: const AdRequest(),
+        rewardedAdLoadCallback: RewardedAdLoadCallback(
+          onAdLoaded: (ad) {
+            _isLoading = false;
+            if (!mounted || state.isAdLoaded || state.isAdShowing) {
+              ad.dispose();
+              return;
+            }
+            LoggerService.i('광고 로딩 성공');
+            _retryCount = 0; // 성공 시 재시도 카운트 초기화
+            _retryTimer?.cancel();
+            _configureAdCallbacks(ad);
+            state = state.copyWith(rewardedAd: ad, isAdLoaded: true);
+          },
+          onAdFailedToLoad: (error) {
+            _isLoading = false;
+            if (!mounted) return;
+            LoggerService.e('광고 로딩 실패: $error');
+            if (!state.isAdLoaded && !state.isAdShowing) {
+              state = state.copyWith(clearRewardedAd: true, isAdLoaded: false);
+            }
+            _scheduleRetry();
+          },
+        ),
+      );
+    } catch (e, stack) {
+      _isLoading = false;
+      LoggerService.e('광고 로더 호출 중 예외: $e', e, stack);
+    }
   }
 
-  void _completeAd(bool result) {
+  void _completeAd(_AdShowOutcome outcome) {
     final completer = _adCompleter;
     _adCompleter = null;
     if (completer != null && !completer.isCompleted) {
-      completer.complete(result);
+      completer.complete(outcome);
     }
   }
 
@@ -129,9 +143,11 @@ class AdService extends StateNotifier<AdState> {
         }
 
         // 보상 수령 여부에 따라 결과 전달
-        final rewardReceived = _rewardReceived;
+        final outcome = _rewardReceived
+            ? _AdShowOutcome.rewarded
+            : _AdShowOutcome.dismissed;
         _rewardReceived = false; // 상태 초기화
-        _completeAd(rewardReceived);
+        _completeAd(outcome);
 
         // 다음 광고 미리 로드
         if (mounted) {
@@ -151,7 +167,7 @@ class AdService extends StateNotifier<AdState> {
 
         // 실패했음을 알림
         _rewardReceived = false; // 상태 초기화
-        _completeAd(false);
+        _completeAd(_AdShowOutcome.failed);
 
         // 다음 광고 미리 로드
         if (mounted) {
@@ -165,68 +181,104 @@ class AdService extends StateNotifier<AdState> {
     required Function onUserEarnedReward,
     required Function(String) onAdFailedToLoad,
   }) async {
-    // 이미 광고가 표시 중이면 기다림
-    if (state.isAdShowing) {
+    // 이미 광고 표시 흐름이 진행 중이면 중복 실행 차단
+    if (!mounted || _isShowingFlow || state.isAdShowing) {
       LoggerService.d('이미 광고가 표시 중입니다.');
       return false;
     }
 
-    // 첫 시도 전 로딩 확인
-    if (!state.isAdLoaded) {
-      LoggerService.d('광고가 로드되지 않음, 로딩 시도...');
-      await loadAd();
-      // 로딩 대기 (최대 5초)
-      for (int i = 0; i < 5; i++) {
-        if (state.isAdLoaded) break;
-        await Future.delayed(const Duration(seconds: 1));
-      }
-    }
-
-    for (int i = 0; i < 3; i++) {
-      if (state.isAdLoaded && !state.isAdShowing) {
-        LoggerService.d('광고 표시 시도 ${i + 1}번째');
-        final success = await showAd(onUserEarnedReward: onUserEarnedReward);
-        if (success) {
-          return true;
-        }
-      }
-
-      if (i < 2) {
-        // 마지막 시도가 아닐 때만
-        onAdFailedToLoad('광고를 불러오는 중입니다... (${i + 1}/3)');
-
-        // 로딩이 안되어 있다면 다시 로드
-        if (!state.isAdLoaded) {
-          await loadAd();
-        }
-
-        // 로딩 대기 (최대 3초)
-        for (int w = 0; w < 3; w++) {
+    _isShowingFlow = true;
+    try {
+      // 첫 시도 전 로딩 확인
+      if (!state.isAdLoaded) {
+        LoggerService.d('광고가 로드되지 않음, 로딩 시도...');
+        await loadAd();
+        // 로딩 대기 (최대 5초)
+        for (int i = 0; i < 5; i++) {
+          if (!mounted) return false;
           if (state.isAdLoaded) break;
           await Future.delayed(const Duration(seconds: 1));
         }
       }
-    }
 
-    // 최종 시도
-    if (state.isAdLoaded && !state.isAdShowing) {
-      LoggerService.d('최종 광고 표시 시도');
-      final success = await showAd(onUserEarnedReward: onUserEarnedReward);
-      if (success) {
-        return true;
+      if (!mounted) return false;
+
+      for (int i = 0; i < 3; i++) {
+        if (!mounted) return false;
+        if (state.isAdLoaded && !state.isAdShowing) {
+          LoggerService.d('광고 표시 시도 ${i + 1}번째');
+          final outcome = await _showAdInternal(
+            onUserEarnedReward: onUserEarnedReward,
+          );
+          if (outcome == _AdShowOutcome.rewarded) {
+            return true;
+          }
+          // 사용자가 보상 전 광고를 직접 닫은 경우 반복 재노출하지 않고 즉시 중단
+          if (outcome == _AdShowOutcome.dismissed) {
+            LoggerService.i('사용자가 광고를 조기 종료하여 재시도를 중단합니다.');
+            return false;
+          }
+        }
+
+        if (!mounted) return false;
+
+        if (i < 2) {
+          // 마지막 시도가 아닐 때만
+          onAdFailedToLoad('광고를 불러오는 중입니다... (${i + 1}/3)');
+
+          // 로딩이 안되어 있다면 다시 로드
+          if (!state.isAdLoaded) {
+            await loadAd();
+          }
+
+          // 로딩 대기 (최대 3초)
+          for (int w = 0; w < 3; w++) {
+            if (!mounted) return false;
+            if (state.isAdLoaded) break;
+            await Future.delayed(const Duration(seconds: 1));
+          }
+        }
       }
-    }
 
-    LoggerService.e('모든 광고 시도 실패');
-    return false;
+      if (!mounted) return false;
+
+      // 최종 시도
+      if (state.isAdLoaded && !state.isAdShowing) {
+        LoggerService.d('최종 광고 표시 시도');
+        final outcome = await _showAdInternal(
+          onUserEarnedReward: onUserEarnedReward,
+        );
+        if (outcome == _AdShowOutcome.rewarded) {
+          return true;
+        }
+      }
+
+      LoggerService.e('모든 광고 시도 실패');
+      return false;
+    } finally {
+      _isShowingFlow = false;
+    }
   }
 
   Future<bool> showAd({required Function onUserEarnedReward}) async {
-    if (!state.isAdLoaded || state.isAdShowing) {
+    final outcome = await _showAdInternal(
+      onUserEarnedReward: onUserEarnedReward,
+    );
+    return outcome == _AdShowOutcome.rewarded;
+  }
+
+  Future<_AdShowOutcome> _showAdInternal({
+    required Function onUserEarnedReward,
+  }) async {
+    if (!mounted ||
+        !state.isAdLoaded ||
+        state.isAdShowing ||
+        _adCompleter != null ||
+        state.rewardedAd == null) {
       LoggerService.i(
         '광고를 표시할 수 없습니다. 로드됨: ${state.isAdLoaded}, 표시중: ${state.isAdShowing}',
       );
-      return false;
+      return _AdShowOutcome.failed;
     }
 
     try {
@@ -234,7 +286,7 @@ class AdService extends StateNotifier<AdState> {
       _rewardReceived = false;
 
       // Completer를 사용해서 광고가 완전히 끝날 때까지 기다림
-      final completer = Completer<bool>();
+      final completer = Completer<_AdShowOutcome>();
       _adCompleter = completer;
 
       await state.rewardedAd!.show(
@@ -247,23 +299,25 @@ class AdService extends StateNotifier<AdState> {
       );
 
       // 광고가 완전히 끝날 때까지 기다림 (show 완료 전에 콜백이 _adCompleter를 비워도 안전)
-      final success = await completer.future;
-      LoggerService.i('광고 완료 결과: $success');
+      final outcome = await completer.future;
+      LoggerService.i('광고 완료 결과: $outcome');
 
-      return success;
+      return outcome;
     } catch (e) {
       LoggerService.e('광고 표시 중 오류: $e');
       _rewardReceived = false;
-      _completeAd(false);
-      return false;
+      _completeAd(_AdShowOutcome.failed);
+      return _AdShowOutcome.failed;
     }
   }
 
   @override
   void dispose() {
     _retryTimer?.cancel();
+    _isLoading = false;
+    _isShowingFlow = false;
     _rewardReceived = false;
-    _completeAd(false);
+    _completeAd(_AdShowOutcome.failed);
     state.rewardedAd?.dispose();
     super.dispose();
   }
