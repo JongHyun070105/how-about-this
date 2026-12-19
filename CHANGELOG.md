@@ -1,5 +1,55 @@
 # Changelog
 
+## [1.15.1](https://github.com/JongHyun070105/how-about-this/compare/v1.15.0...v1.15.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **app,worker:** dependency bumps, UTF-8 JSON decoding, auth/cache/client lifecycle & rate-limiter error handling ([ae89336](https://github.com/JongHyun070105/how-about-this/commit/ae893365222acc800c48c432cf8c231060952ab3))
+* **app,worker:** harden App Check JWKS rotation, atomic storage writes, cache & config guards ([219fcd2](https://github.com/JongHyun070105/how-about-this/commit/219fcd2e96c99b81acfa21879a567219cad6fc63))
+* **app,worker:** harden App Check JWKS rotation, atomic storage writes, cache & config guards ([425568c](https://github.com/JongHyun070105/how-about-this/commit/425568c9a518e140117312543940b68bdd3b11f9))
+* **app,worker:** preserve UTF-8 JSON decoding, guard auth/cache/client lifecycle, and handle rate-limiter errors ([0f906fd](https://github.com/JongHyun070105/how-about-this/commit/0f906fd89fe8682510387a580256fb383ca62be5))
+* **app:** close HTTP clients on dispose, guard ad lifecycle, and remove sync disk I/O in UI ([d30741b](https://github.com/JongHyun070105/how-about-this/commit/d30741bd6dfe4588d1e0d3ee68d7594c7edf52a0))
+* **app:** guard async lifecycle, prevent false Crashlytics/file deletion, and batch preference writes ([c7f99ba](https://github.com/JongHyun070105/how-about-this/commit/c7f99bacb2994cfdac9c005f30884a5d48b4232a))
+* **app:** guard async lifecycle, prevent false Crashlytics/file deletion, and batch preference writes ([87d6a20](https://github.com/JongHyun070105/how-about-this/commit/87d6a20a0416be7b4d500b9c3461f4952723f5fa))
+* **app:** keep httpClientProvider alive for consumers and fix AdService showAd completer race ([880b25d](https://github.com/JongHyun070105/how-about-this/commit/880b25d27298744cb24cc2352e66c3747143eba2))
+* **app:** normalize empty streak categories, add store/map launch fallbacks, and guard screen lifecycles ([bb88f8b](https://github.com/JongHyun070105/how-about-this/commit/bb88f8b541be8c89d56903554577063bdb1b505e))
+* **app:** normalize empty streak categories, add store/map launch fallbacks, guard screen lifecycles & bump CLI deps ([c824a8d](https://github.com/JongHyun070105/how-about-this/commit/c824a8d84ce2524c52ebc0dc555214259f8c31ce))
+* **app:** prevent history race/data-loss, guard disposed providers, and batch daily usage writes ([ebc092d](https://github.com/JongHyun070105/how-about-this/commit/ebc092d4e50778814a900a030ef9d10e3b93fd76))
+* compare app update versions by semantic precedence ([507ee93](https://github.com/JongHyun070105/how-about-this/commit/507ee93173294351aebeb889f81f4b00cdde06c8))
+* defer notification permission and remove dead widgets ([11f1d09](https://github.com/JongHyun070105/how-about-this/commit/11f1d09890a381da67ff51feff3d0ce55aeda24d))
+* encode JWT payloads as UTF-8 ([3ad482d](https://github.com/JongHyun070105/how-about-this/commit/3ad482d24c39265c7e971c87d4d0c2fbdd33d730))
+* harden update/config parsing, splash lifecycle, and bump compatible deps ([bfbc71e](https://github.com/JongHyun070105/how-about-this/commit/bfbc71e2d079ff38feffa1d6f4b4e765bbd025b1))
+* harden update/config parsing, splash lifecycle, and bump compatible deps ([bb70d1b](https://github.com/JongHyun070105/how-about-this/commit/bb70d1bf450950c07c193f387fd637f21db57c9c))
+* history race & disposed provider safety, batched usage writes, and tooling updates ([5de979b](https://github.com/JongHyun070105/how-about-this/commit/5de979b71ceaa889cad26a3f0b5b5133fec91cf4))
+* keep usage date fallback on Korea time ([912aa9a](https://github.com/JongHyun070105/how-about-this/commit/912aa9ab9a7314b883ee285d3b41e3ff89ba7cb7))
+* refresh food insights for changed history ([69c6a43](https://github.com/JongHyun070105/how-about-this/commit/69c6a43ee903f445c7726bb8fc710790cfd4bdf8))
+* refresh food insights when history changes ([943d522](https://github.com/JongHyun070105/how-about-this/commit/943d5226a975c489ea198246ad6eb54c370e9258))
+* refresh food insights when history changes ([6da683b](https://github.com/JongHyun070105/how-about-this/commit/6da683b288f1fd35c34f38a16819a6813942e113))
+* request notifications only when enabled ([d8cd815](https://github.com/JongHyun070105/how-about-this/commit/d8cd815ab2d06cd8e9048af4ac86b31534ce1145))
+* **security,ci,ui:** deep hardening across Worker, Flutter auth/quota/storage, UI, and CI/CD ([1f19d2e](https://github.com/JongHyun070105/how-about-this/commit/1f19d2e1a48452b540a93d937ec2d2765f256223))
+* **security,ci,ui:** deep hardening across Worker, Flutter auth/quota/storage, UI, and CI/CD ([c565c13](https://github.com/JongHyun070105/how-about-this/commit/c565c13d875809485e80805e3345ee9701a4df69))
+* **services:** guard ServerTimeService cache writes with generation counter ([980d0e4](https://github.com/JongHyun070105/how-about-this/commit/980d0e41840fa44eb96676a051a53448ed952ab1))
+* **services:** harden weather, server-time, and cache services and bump firebase-tools ([741c4cd](https://github.com/JongHyun070105/how-about-this/commit/741c4cd8c9023051e6409d6df81096d79d4322de))
+* **services:** harden weather, server-time, and cache services and bump firebase-tools ([853e93f](https://github.com/JongHyun070105/how-about-this/commit/853e93ff82236192096a26b49ede8d5b3c9792d1))
+* stabilize AI insight cache key ([0f8c514](https://github.com/JongHyun070105/how-about-this/commit/0f8c5145aef358bca9dbdb575fb8733674f0cfaf))
+* **state,concurrency:** harden AdService, search/review state, preferences, insight, and settings ([e746655](https://github.com/JongHyun070105/how-about-this/commit/e746655980fc1df48a91e2acf15cdca3d3b83b63))
+* **state,concurrency:** harden AdService, search/review state, preferences, insight, and settings ([ea6ec57](https://github.com/JongHyun070105/how-about-this/commit/ea6ec57a25e9566891a48bc9deb41342e8761909))
+* **ui:** fix invisible settings icon, clipboard newlines, null chip color, empty roulette guard & stale insight race ([1f361b6](https://github.com/JongHyun070105/how-about-this/commit/1f361b6bc841a1443b674c6901e50941e76ef039))
+* **ui:** fix invisible settings icon, clipboard newlines, null chip color, empty roulette guard, and stale insight race ([f0dc37e](https://github.com/JongHyun070105/how-about-this/commit/f0dc37e826435a00b71d733f75a931f2ce56f0cb))
+* **ui:** harden dialogs and recommendation tap lifecycle guards ([18c7856](https://github.com/JongHyun070105/how-about-this/commit/18c78560a53e354e0c94cb39892ef12989ca7871))
+* **ui:** harden dialogs and recommendation tap lifecycle guards ([bb3dcce](https://github.com/JongHyun070105/how-about-this/commit/bb3dcce30dfc1650567630af81d52528c63a3bdc))
+* update worker tooling and production deploy target ([765945d](https://github.com/JongHyun070105/how-about-this/commit/765945dde6099621c62d71cdbac84bc2a90aad46))
+* use Korea date for daily usage reset ([e2cd513](https://github.com/JongHyun070105/how-about-this/commit/e2cd513ccb95f39a5324c8c7f6f22f2df4b446bd))
+* **viewmodel:** abort recommendation flow when context unmounts across awaits ([998caef](https://github.com/JongHyun070105/how-about-this/commit/998caef7850a7eae210b26de9a5b2234d35bcd38))
+* **worker:** isolate food insight cache keys and enforce upstream fetch timeouts ([f679395](https://github.com/JongHyun070105/how-about-this/commit/f6793950a4dafbf2c351c75e55d13bf3551d0458))
+* **worker:** record JWKS forced-refresh attempt before fetch to enforce cooldown on failures ([5352c14](https://github.com/JongHyun070105/how-about-this/commit/5352c14d119b08658248923a38580e66e5ad008e))
+
+
+### Performance Improvements
+
+* **app:** parallelize auth init, reuse regexes, and improve cache LRU eviction ([8c6a797](https://github.com/JongHyun070105/how-about-this/commit/8c6a797a000dddb5849d6a0f17fc9623fd93ca9e))
+
 ## [1.15.0](https://github.com/JongHyun070105/how-about-this/compare/v1.14.0...v1.15.0) (2026-10-17)
 
 
