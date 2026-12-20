@@ -23,7 +23,7 @@ dependencies:
   smooth_page_indicator: ^3.0.0
   flutter_svg: ^2.2.0
   google_mobile_ads: ^6.0.0
-  confetti: ^0.7.0
+  confetti: ^0.8.0
   device_info_plus: ^12.4.0
   package_info_plus: ^4.2.0
   path_provider: ^2.1.3
