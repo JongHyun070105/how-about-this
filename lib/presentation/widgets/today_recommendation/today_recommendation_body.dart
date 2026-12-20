@@ -145,7 +145,7 @@ class TodayRecommendationBody extends ConsumerWidget {
           childAspectRatio: responsive.childAspectRatio(),
         ),
         itemCount: foodCategories.length,
-        itemBuilder: (context, index) =>
+        itemBuilder: (_, index) =>
             _buildCategoryItem(context, ref, foodCategories[index]),
       ),
     );

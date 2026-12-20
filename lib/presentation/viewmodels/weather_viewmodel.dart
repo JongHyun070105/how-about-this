@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:review_ai/presentation/providers/location_providers.dart';
+import 'package:review_ai/services/location_service.dart';
 import 'package:review_ai/services/weather_service.dart';
 import 'package:review_ai/data/models/location_models.dart';
 
@@ -27,15 +28,21 @@ WeatherService weatherService(Ref ref) {
 
 @riverpod
 class WeatherViewModel extends _$WeatherViewModel {
+  bool _disposed = false;
+
   @override
   FutureOr<WeatherInfo?> build() async {
-    return _fetchWeather();
-  }
-
-  Future<WeatherInfo?> _fetchWeather() async {
+    _disposed = false;
+    ref.onDispose(() => _disposed = true);
     final weatherService = ref.watch(weatherServiceProvider);
     final locationService = ref.watch(locationServiceProvider);
+    return _fetchWeather(weatherService, locationService);
+  }
 
+  Future<WeatherInfo?> _fetchWeather(
+    WeatherService weatherService,
+    LocationService locationService,
+  ) async {
     try {
       final position = await locationService.getCurrentLocation();
       if (position == null) {
@@ -65,8 +72,15 @@ class WeatherViewModel extends _$WeatherViewModel {
   }
 
   Future<void> refreshWeather() async {
+    if (_disposed) return;
+    final weatherService = ref.read(weatherServiceProvider);
+    final locationService = ref.read(locationServiceProvider);
     state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() => _fetchWeather());
+    final nextState = await AsyncValue.guard(
+      () => _fetchWeather(weatherService, locationService),
+    );
+    if (_disposed) return;
+    state = nextState;
   }
 
   String _getWeatherMessage(WeatherCondition weather) {

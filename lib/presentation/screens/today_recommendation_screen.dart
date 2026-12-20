@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:review_ai/core/splash_helper.dart';
 import 'package:review_ai/core/utils/logger_service.dart';
 
 import 'package:review_ai/data/models/food_recommendation.dart';
+import 'package:review_ai/data/models/location_models.dart';
 import 'package:review_ai/presentation/providers/app_providers.dart';
 import 'package:review_ai/presentation/providers/food_providers.dart';
 import 'package:review_ai/presentation/providers/location_providers.dart';
@@ -12,6 +15,7 @@ import 'package:review_ai/presentation/widgets/common/app_dialogs.dart';
 import 'package:review_ai/presentation/widgets/history/dialogs/food_recommendation_dialog.dart';
 import 'package:review_ai/presentation/widgets/today_recommendation/today_recommendation_appbar.dart';
 import 'package:review_ai/presentation/widgets/today_recommendation/today_recommendation_body.dart';
+import 'package:review_ai/services/app_update_service.dart';
 import 'package:review_ai/services/recommendation_service.dart';
 import 'package:review_ai/services/user_preference_service.dart';
 import 'package:review_ai/presentation/viewmodels/weather_viewmodel.dart';
@@ -36,21 +40,57 @@ class _TodayRecommendationScreenState
   int _currentMessageIndex = 0;
   Timer? _messageRotationTimer;
 
+  static bool _hasCheckedUpdate = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _requestPermissionsIfNeeded();
+      unawaited(_requestPermissionsIfNeeded());
+      _checkForUpdateOnce();
     });
   }
 
   Future<void> _requestPermissionsIfNeeded() async {
     if (!mounted) return;
     try {
-      await ref.read(locationServiceProvider).requestLocationPermission();
+      final status = await ref
+          .read(locationServiceProvider)
+          .requestLocationPermission();
+      if (mounted &&
+          (status == LocationPermissionStatus.whileInUse ||
+              status == LocationPermissionStatus.always)) {
+        ref.invalidate(weatherViewModelProvider);
+      }
     } catch (error, stackTrace) {
       LoggerService.e('Location permission request failed', error, stackTrace);
     }
+  }
+
+  void _checkForUpdateOnce() {
+    if (_hasCheckedUpdate || !mounted) return;
+    _hasCheckedUpdate = true;
+    unawaited(() async {
+      try {
+        final appUpdateService = AppUpdateService();
+        if (Platform.isAndroid) {
+          await appUpdateService.checkForInAppUpdate();
+        } else if (Platform.isIOS) {
+          final latestVersion = await appUpdateService.isUpdateAvailable();
+          if (latestVersion != null && mounted) {
+            showAppDialog(
+              context,
+              title: '업데이트 알림',
+              message: '새로운 버전(v$latestVersion)이 출시되었습니다.',
+              confirmButtonText: '업데이트',
+              onConfirm: () => SplashHelper.launchStoreUrl(),
+            );
+          }
+        }
+      } catch (e) {
+        LoggerService.e('Update check error: $e');
+      }
+    }());
   }
 
   @override
@@ -104,50 +144,56 @@ class _TodayRecommendationScreenState
   }
 
   Widget _buildLoadingOverlay(Responsive responsive, TextTheme textTheme) {
-    return Container(
-      color: Colors.black.withValues(alpha: 0.3),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: responsive.iconSize() * 2,
-              height: responsive.iconSize() * 2,
-              child: Semantics(
-                label: '음식 추천 중',
-                child: const CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                  strokeWidth: 4,
-                ),
-              ),
-            ),
-            SizedBox(height: responsive.verticalSpacing()),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 300),
-              transitionBuilder: (child, animation) =>
-                  FadeTransition(opacity: animation, child: child),
-              child: Semantics(
-                liveRegion: true,
-                label: '상태: ${_loadingMessages[_currentMessageIndex]}',
-                child: Text(
-                  _loadingMessages[_currentMessageIndex],
-                  key: ValueKey<int>(_currentMessageIndex),
-                  style: textTheme.titleMedium?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: 'SCDream',
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ModalBarrier(
+          dismissible: false,
+          color: Colors.black.withValues(alpha: 0.3),
+        ),
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: responsive.iconSize() * 2,
+                height: responsive.iconSize() * 2,
+                child: Semantics(
+                  label: '음식 추천 중',
+                  child: const CircularProgressIndicator(
+                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    strokeWidth: 4,
                   ),
                 ),
               ),
-            ),
-          ],
+              SizedBox(height: responsive.verticalSpacing()),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                transitionBuilder: (child, animation) =>
+                    FadeTransition(opacity: animation, child: child),
+                child: Semantics(
+                  liveRegion: true,
+                  label: '상태: ${_loadingMessages[_currentMessageIndex]}',
+                  child: Text(
+                    _loadingMessages[_currentMessageIndex],
+                    key: ValueKey<int>(_currentMessageIndex),
+                    style: textTheme.titleMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'SCDream',
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
   void _showRecommendationDialog(
-    BuildContext context, {
+    BuildContext _, {
     required String category,
     required List<FoodRecommendation> foods,
     required Color color,
@@ -162,7 +208,7 @@ class _TodayRecommendationScreenState
           .toList();
 
       final analysis = await UserPreferenceService.analyzeUserPreferences();
-      if (!mounted || !context.mounted) return;
+      if (!mounted) return;
 
       final weatherState = ref.read(weatherViewModelProvider);
       final resultTuple = RecommendationService.pickSmartFood(
@@ -174,44 +220,50 @@ class _TodayRecommendationScreenState
 
       ref.read(selectedFoodProvider.notifier).state = resultTuple.food;
 
-      final result = await showDialog<dynamic>(
+      final result = await showGeneralDialog<dynamic>(
         context: context,
         barrierDismissible: true,
+        barrierLabel: MaterialLocalizations.of(
+          context,
+        ).modalBarrierDismissLabel,
         barrierColor: Colors.black54,
-        builder: (_) => SlideTransition(
-          position:
-              Tween<Offset>(
-                begin: const Offset(0, -0.3),
-                end: Offset.zero,
-              ).animate(
-                CurvedAnimation(
-                  parent: ModalRoute.of(context)!.animation!,
-                  curve: Curves.easeOutBack,
-                ),
-              ),
-          child: FoodRecommendationDialog(
-            category: category,
-            recommended: resultTuple.food,
-            foods: foods,
-            color: color,
-            reason: resultTuple.reason,
-          ),
-        ),
+        transitionDuration: const Duration(milliseconds: 280),
+        pageBuilder: (dialogContext, animation, secondaryAnimation) =>
+            FoodRecommendationDialog(
+              category: category,
+              recommended: resultTuple.food,
+              foods: foods,
+              color: color,
+              reason: resultTuple.reason,
+            ),
+        transitionBuilder:
+            (dialogContext, animation, secondaryAnimation, child) {
+              final offsetAnimation =
+                  Tween<Offset>(
+                    begin: const Offset(0, -0.3),
+                    end: Offset.zero,
+                  ).animate(
+                    CurvedAnimation(
+                      parent: animation,
+                      curve: Curves.easeOutBack,
+                    ),
+                  );
+              return SlideTransition(position: offsetAnimation, child: child);
+            },
       );
 
-      if (!context.mounted) return;
-      await _handleDialogResult(context, result, openDialog);
+      if (!mounted) return;
+      await _handleDialogResult(result, openDialog);
     }
 
     openDialog();
   }
 
   Future<void> _handleDialogResult(
-    BuildContext context,
     dynamic result,
     VoidCallback openDialog,
   ) async {
-    if (!context.mounted) return;
+    if (!mounted) return;
     if (result == 'search') return;
 
     if (result == true) {
@@ -219,7 +271,7 @@ class _TodayRecommendationScreenState
       final hasReachedLimit = await usageTrackingService
           .hasReachedTotalRecommendationLimit();
 
-      if (!context.mounted) return;
+      if (!mounted) return;
       if (hasReachedLimit) {
         showAppDialog(
           context,
@@ -229,18 +281,29 @@ class _TodayRecommendationScreenState
         return;
       }
 
-      await usageTrackingService.incrementTotalRecommendationCount();
-      if (context.mounted) openDialog();
+      final incremented = await usageTrackingService
+          .incrementTotalRecommendationCount();
+      if (!mounted) return;
+      if (!incremented) {
+        showAppDialog(
+          context,
+          title: '일일 추천 한도 초과',
+          message: '오늘의 음식 추천 한도에 도달했습니다. 내일 다시 이용해주세요!',
+        );
+        return;
+      }
+      openDialog();
     } else {
-      await _showReviewPromptIfNeeded(context);
+      await _showReviewPromptIfNeeded();
     }
   }
 
-  Future<void> _showReviewPromptIfNeeded(BuildContext context) async {
+  Future<void> _showReviewPromptIfNeeded() async {
+    if (!mounted) return;
     final usageTrackingService = ref.read(usageTrackingServiceProvider);
     final currentCount = await usageTrackingService
         .getTotalRecommendationCount();
-    if (_shouldShowReviewPrompt(currentCount) && context.mounted) {
+    if (_shouldShowReviewPrompt(currentCount) && mounted) {
       showAppDialog(
         context,
         title: '리뷰 작성 팁!',

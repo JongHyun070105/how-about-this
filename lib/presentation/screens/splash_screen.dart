@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
@@ -9,14 +8,12 @@ import 'package:review_ai/core/utils/logger_service.dart';
 import '../../core/app_initializer.dart';
 import '../../core/splash_helper.dart';
 import '../../config/security_config.dart';
-import '../../services/app_update_service.dart';
 import '../../services/notification_service.dart';
 import '../providers/food_providers.dart';
 import '../providers/review_provider.dart';
 import 'today_recommendation_screen.dart';
 import 'onboarding_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../presentation/widgets/common/app_dialogs.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -96,7 +93,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         return; // Halt initialization and stay on SecurityBlockScreen
       }
 
-      _checkForUpdateInBackground();
       _updateNotificationMessages();
 
       final elapsed = stopwatch.elapsed;
@@ -185,33 +181,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     });
   }
 
-  void _checkForUpdateInBackground() {
-    Future.microtask(() async {
-      try {
-        final appUpdateService = AppUpdateService();
-
-        if (Platform.isAndroid) {
-          // Android: Play Store 공식 인앱 업데이트 수행 (Flexible)
-          await appUpdateService.checkForInAppUpdate();
-        } else {
-          // iOS: Gist 기반 커스텀 버전 체크 후 다이얼로그
-          final latestVersion = await appUpdateService.isUpdateAvailable();
-          if (latestVersion != null && mounted) {
-            showAppDialog(
-              context,
-              title: '업데이트 알림',
-              message: '새로운 버전(v$latestVersion)이 출시되었습니다.',
-              confirmButtonText: '업데이트',
-              onConfirm: () => SplashHelper.launchStoreUrl(),
-            );
-          }
-        }
-      } catch (e) {
-        LoggerService.e('Update check error: $e');
-      }
-    });
-  }
-
   void _startBackgroundCaching() {
     if (!mounted) return;
     final assetBundle = DefaultAssetBundle.of(context);
@@ -233,11 +202,47 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   }
 
   void _handleInitializationError() {
-    showAppDialog(
-      context,
-      title: '초기화 오류',
-      message: '앱을 시작하는 중 문제가 발생했습니다.',
-      isError: true,
+    if (!mounted) return;
+    unawaited(
+      showCupertinoDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (BuildContext dialogContext) {
+          return CupertinoAlertDialog(
+            title: const Text(
+              '초기화 오류',
+              style: TextStyle(
+                fontFamily: 'SCDream',
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            content: const Padding(
+              padding: EdgeInsets.only(top: 12.0),
+              child: Text(
+                '앱을 시작하는 중 문제가 발생했습니다.\n다시 시도해주세요.',
+                style: TextStyle(fontFamily: 'SCDream', fontSize: 16),
+              ),
+            ),
+            actions: [
+              CupertinoDialogAction(
+                child: const Text('앱 종료'),
+                onPressed: () {
+                  Navigator.of(dialogContext).pop();
+                  unawaited(SystemNavigator.pop());
+                },
+              ),
+              CupertinoDialogAction(
+                isDefaultAction: true,
+                child: const Text('다시 시도'),
+                onPressed: () {
+                  Navigator.of(dialogContext).pop();
+                  unawaited(_initializeApp());
+                },
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 
