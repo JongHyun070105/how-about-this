@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:review_ai/core/utils/logger_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smooth_page_indicator/smooth_page_indicator.dart';
 import 'package:review_ai/presentation/screens/today_recommendation_screen.dart';
@@ -61,9 +62,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
         ),
       );
-    } catch (_) {
+    } catch (e, stack) {
+      LoggerService.e('Failed to persist onboarding completion', e, stack);
       _isCompleting = false;
-      rethrow;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('설정을 저장하지 못했습니다. 다시 시도해주세요.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
     }
   }
 

@@ -187,30 +187,23 @@ class RouletteDisplay extends StatelessWidget {
       child: Center(
         child: AnimatedBuilder(
           animation: scaleAnimation,
-          builder: (context, _) => Transform.scale(
+          builder: (context, child) => Transform.scale(
             scale: isSpinning ? 1.0 : scaleAnimation.value,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 1500),
-              child: Transform.scale(
-                scale: isSpinning ? 1.0 : scaleAnimation.value,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    displayText,
-                    style: TextStyle(
-                      fontFamily: 'Do Hyeon',
-                      fontSize: isSpinning
-                          ? sw * 0.06
-                          : (displayText.length > 15 ? sw * 0.065 : sw * 0.08),
-                      fontWeight: FontWeight.bold,
-                      color: isSpinning
-                          ? Theme.of(context).disabledColor
-                          : textColor,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
+            child: child,
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              displayText,
+              style: TextStyle(
+                fontFamily: 'Do Hyeon',
+                fontSize: isSpinning
+                    ? sw * 0.06
+                    : (displayText.length > 15 ? sw * 0.065 : sw * 0.08),
+                fontWeight: FontWeight.bold,
+                color: isSpinning ? Theme.of(context).disabledColor : textColor,
               ),
+              textAlign: TextAlign.center,
             ),
           ),
         ),

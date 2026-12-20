@@ -199,10 +199,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     ratingFilter: _ratingFilter,
                     screenWidth: screenWidth,
                     onClearSearch: () {
-                      setState(() {
-                        _searchController.clear();
-                        _searchQuery = '';
-                      });
+                      _searchController.clear();
                     },
                     onClearSort: () {
                       setState(() {

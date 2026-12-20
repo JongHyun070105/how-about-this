@@ -86,9 +86,9 @@ class _RestaurantCard extends StatelessWidget {
           trailing: Semantics(
             label: '배달 앱 열기',
             button: true,
-            child: const IconButton(
-              icon: Icon(Icons.delivery_dining),
-              onPressed: null,
+            child: IconButton(
+              icon: const Icon(Icons.delivery_dining),
+              onPressed: onTap,
             ),
           ),
           onTap: onTap,

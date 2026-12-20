@@ -28,7 +28,6 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   final TextEditingController _foodNameController = TextEditingController();
   bool _hasNavigatedToSelection = false;
   bool _isGeneratingFoodName = false;
-  bool _isUpdatingFromProvider = false;
   final ImageLabelingService _imageLabelingService = ImageLabelingService();
 
   @override
@@ -60,6 +59,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 
   // AI 음식명 생성
   Future<void> _generateFoodNameWithAI() async {
+    if (_isGeneratingFoodName) return;
     final imageFile = ref.read(reviewProvider).image;
     if (imageFile == null) {
       if (!mounted) return;
@@ -76,13 +76,18 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 
     try {
       final labels = await _imageLabelingService.getLabels(imageFile);
-      if (labels.isNotEmpty && mounted) {
+      if (!mounted) return;
+      // 요청 중 이미지가 변경되거나 삭제되었으면 이전 라벨을 무시
+      if (ref.read(reviewProvider).image != imageFile) return;
+
+      if (labels.isNotEmpty) {
         final suggestedFood = labels.first;
-        _isUpdatingFromProvider = true;
         ref.read(reviewProvider.notifier).setFoodName(suggestedFood);
-        _foodNameController.text = suggestedFood;
-        _isUpdatingFromProvider = false;
-      } else if (mounted) {
+        _foodNameController.value = TextEditingValue(
+          text: suggestedFood,
+          selection: TextSelection.collapsed(offset: suggestedFood.length),
+        );
+      } else {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('음식 이미지를 인식하지 못했습니다. 직접 입력해주세요.'),
@@ -107,6 +112,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   }
 
   void _navigateToRecommendationScreen() {
+    if (ref.read(reviewProvider).isLoading) return;
     _hasNavigatedToSelection = false;
     Navigator.pop(context);
   }
@@ -137,12 +143,13 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     final reviewState = ref.watch(reviewProvider);
     final isLoading = reviewState.isLoading;
 
-    // foodName 변경 → 텍스트 필드 동기화 (순환 방지)
+    // foodName 변경 → 텍스트 필드 동기화 (커서 위치 보존)
     ref.listen(reviewProvider.select((s) => s.foodName), (_, next) {
       if (_foodNameController.text != next) {
-        _isUpdatingFromProvider = true;
-        _foodNameController.text = next;
-        _isUpdatingFromProvider = false;
+        _foodNameController.value = TextEditingValue(
+          text: next,
+          selection: TextSelection.collapsed(offset: next.length),
+        );
       }
     });
 
@@ -256,7 +263,6 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               FoodNameInputField(
                 controller: _foodNameController,
                 isGenerating: _isGeneratingFoodName,
-                isUpdatingFromProvider: _isUpdatingFromProvider,
                 onAiTap: _generateFoodNameWithAI,
               ),
               SizedBox(height: responsive.verticalSpacing() * 0.6),
