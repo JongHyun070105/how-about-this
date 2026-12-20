@@ -21,8 +21,10 @@ class _Response:
     def __exit__(self, exc_type, exc_value, traceback):
         return False
 
-    def read(self):
-        return self._payload
+    def read(self, size=-1):
+        if size is None or size < 0:
+            return self._payload
+        return self._payload[:size]
 
 
 class GenerateReleaseNotesSecurityTest(unittest.TestCase):
@@ -100,6 +102,34 @@ class GenerateReleaseNotesSecurityTest(unittest.TestCase):
         self.assertEqual(notes, (None, None))
         self.assertNotIn(api_key, output.getvalue())
         self.assertIn("InvalidURL", output.getvalue())
+
+    def test_validate_build_number_rejects_path_traversal(self):
+        self.assertEqual(generate_release_notes.validate_build_number("default"), "default")
+        self.assertEqual(generate_release_notes.validate_build_number("245"), "245")
+        for invalid in ("../evil", "12/34", "1.0", "", "foo"):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    generate_release_notes.validate_build_number(invalid)
+
+    def test_sanitize_release_notes_strips_control_chars_and_truncates_on_line_boundaries(self):
+        raw = "• 첫 번째 항목\x00\x07\n• 두 번째 항목\n" + "• " + ("가" * 470)
+        sanitized = generate_release_notes.sanitize_release_notes(raw, max_len=480)
+        self.assertNotIn("\x00", sanitized)
+        self.assertNotIn("\x07", sanitized)
+        self.assertLessEqual(len(sanitized), 480)
+        self.assertEqual(sanitized, "• 첫 번째 항목\n• 두 번째 항목")
+
+    @mock.patch("generate_release_notes.urllib.request.urlopen")
+    def test_oversized_gemini_response_falls_back(self, urlopen):
+        class _HugeResponse(_Response):
+            def __init__(self):
+                self._payload = b"x" * (generate_release_notes.MAX_GEMINI_RESPONSE_BYTES + 10)
+
+        urlopen.return_value = _HugeResponse()
+        self.assertEqual(
+            generate_release_notes.generate_notes_with_gemini("test-key", [], ""),
+            (None, None),
+        )
 
 
 if __name__ == "__main__":

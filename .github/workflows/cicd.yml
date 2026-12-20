@@ -88,7 +88,9 @@ jobs:
       - name: Analyze code
         run: flutter analyze --no-fatal-infos
       - name: Run Flutter tests with coverage
-        run: flutter test --no-pub --concurrency=2 --coverage
+        env:
+          MALLOC_ARENA_MAX: '2'
+        run: flutter test --no-pub --concurrency=1 --coverage
       - name: Run Worker security tests
         working-directory: cloudflare-worker
         run: npm test
@@ -110,6 +112,7 @@ jobs:
         with:
           name: coverage-report
           path: coverage/lcov.info
+          if-no-files-found: ignore
           retention-days: 7
 
   deploy:
@@ -164,6 +167,12 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           umask 077
+          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD ANDROID_KEY_ALIAS; do
+            if [[ -z "${!var}" ]]; then
+              echo "::error::Required secret $var is empty"
+              exit 1
+            fi
+          done
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
           {
             printf 'storePassword=%s\n' "$ANDROID_KEYSTORE_PASSWORD"
@@ -172,10 +181,12 @@ jobs:
             printf 'storeFile=upload-keystore.jks\n'
           } > android/key.properties
       - name: Build Android app
+        env:
+          GITHUB_REF_VALUE: ${{ github.ref }}
         run: |
           BUILD_NUMBER=$(( ${{ github.run_number }} + 200 ))
           echo "Building with build-number: $BUILD_NUMBER"
-          if [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
+          if [[ "$GITHUB_REF_VALUE" == "refs/heads/main" ]]; then
             flutter build appbundle --release --build-number="$BUILD_NUMBER"
           else
             flutter build apk --release --build-number="$BUILD_NUMBER"
@@ -197,6 +208,10 @@ jobs:
           FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
         run: |
           umask 077
+          if [[ -z "$GCP_SA_KEY" || -z "$FIREBASE_ANDROID_APP_ID" ]]; then
+            echo "::error::Required Firebase App Distribution secrets are empty"
+            exit 1
+          fi
           printf '%s' "$GCP_SA_KEY" > "$GOOGLE_APPLICATION_CREDENTIALS"
           npx --no-install firebase appdistribution:distribute ../../build/app/outputs/flutter-apk/app-release.apk --app "$FIREBASE_ANDROID_APP_ID" --groups testers
       - name: Generate release notes
@@ -212,6 +227,10 @@ jobs:
           ANDROID_SERVICE_ACCOUNT_JSON_BASE64: ${{ secrets.ANDROID_SERVICE_ACCOUNT_JSON_BASE64 }}
         run: |
           umask 077
+          if [[ -z "$ANDROID_SERVICE_ACCOUNT_JSON_BASE64" ]]; then
+            echo "::error::Required secret ANDROID_SERVICE_ACCOUNT_JSON_BASE64 is empty"
+            exit 1
+          fi
           printf '%s' "$ANDROID_SERVICE_ACCOUNT_JSON_BASE64" | base64 --decode > android/service_account.json
       - name: Deploy to Play Store
         if: github.ref == 'refs/heads/main'
