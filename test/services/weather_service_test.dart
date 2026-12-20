@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -259,6 +260,55 @@ void main() {
 
       final ownedService = WeatherService();
       expect(() => ownedService.dispose(), returnsNormally);
+    });
+
+    test('이전 좌표 요청이 늦게 완료되어도 최신 요청 캐시를 덮어쓰지 않아야 함', () async {
+      final firstCompleter = Completer<http.Response>();
+      var calls = 0;
+      final mockClient = MockClient((request) {
+        calls++;
+        if (calls == 1) {
+          return firstCompleter.future;
+        }
+        return Future.value(
+          http.Response(
+            jsonEncode({
+              'weather': [
+                {'main': 'Clear'},
+              ],
+            }),
+            200,
+          ),
+        );
+      });
+
+      final service = WeatherService(client: mockClient);
+      service.mockDistanceBetween = (lat1, lng1, lat2, lng2) => 0.0;
+
+      final firstFuture = service.getCurrentWeather(37.5, 127.0);
+      await Future<void>.delayed(Duration.zero);
+
+      final secondResult = await service.getCurrentWeather(35.1, 129.0);
+      expect(secondResult, WeatherCondition.clear);
+
+      firstCompleter.complete(
+        http.Response(
+          jsonEncode({
+            'weather': [
+              {'main': 'Rain'},
+            ],
+          }),
+          200,
+        ),
+      );
+      await firstFuture;
+
+      // 캐시는 최신 요청(clear)을 유지해야 하며 API 재호출이 없어야 함
+      expect(
+        await service.getCurrentWeather(35.1, 129.0),
+        WeatherCondition.clear,
+      );
+      expect(calls, 2);
     });
   });
 }

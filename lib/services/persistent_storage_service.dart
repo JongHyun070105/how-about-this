@@ -77,11 +77,9 @@ class PersistentStorageService {
         _memoryCache[fileName] = decoded;
       }
       return decoded;
-    } catch (e) {
-      // 파일 읽기 실패 시 빈 맵 반환
-      if (cacheEnabled) {
-        _memoryCache[fileName] = {};
-      }
+    } catch (e, stack) {
+      // 일시적 I/O 오류로 메모리 캐시를 빈 맵으로 오염시키지 않음
+      LoggerService.e('Failed to read persistent file: $fileName', e, stack);
       return {};
     }
   }

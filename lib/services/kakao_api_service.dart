@@ -23,6 +23,7 @@ class KakaoApiService {
   @visibleForTesting
   final Map<String, CachedSearchResult> searchCache = {};
   final Map<String, Future<KakaoSearchResponse>> _inFlightSearches = {};
+  int _cacheGeneration = 0;
 
   KakaoApiService({Dio? dio})
     : _ownsDio = dio == null,
@@ -61,7 +62,8 @@ class KakaoApiService {
       final inFlightSearch = _inFlightSearches[cacheKey];
       if (inFlightSearch != null) return await inFlightSearch;
 
-      final request = _fetchAndCache(params, cacheKey);
+      final generation = _cacheGeneration;
+      final request = _fetchAndCache(params, cacheKey, generation);
       _inFlightSearches[cacheKey] = request;
       try {
         return await request;
@@ -72,6 +74,8 @@ class KakaoApiService {
       }
     } on KakaoApiException {
       rethrow;
+    } on AuthException {
+      throw const KakaoApiException('인증이 필요합니다. 앱을 다시 시작해주세요.', 401);
     } on DioException catch (e) {
       if (e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.receiveTimeout) {
@@ -95,6 +99,7 @@ class KakaoApiService {
   Future<KakaoSearchResponse> _fetchAndCache(
     RestaurantSearchParams params,
     String cacheKey,
+    int generation,
   ) async {
     try {
       // 네트워크 연결 확인
@@ -102,35 +107,60 @@ class KakaoApiService {
         throw const KakaoApiException('인터넷 연결을 확인해주세요.');
       }
 
-      // JWT 토큰 가져오기
-      final token = await AuthService.getValidAccessToken();
+      Response<dynamic>? response;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        final token = await AuthService.getValidAccessToken();
+        try {
+          response = await _dio.get(
+            '/api/kakao-local',
+            queryParameters: params.toJson(),
+            options: Options(headers: {'Authorization': 'Bearer $token'}),
+          );
+          if (response.statusCode == 401 && attempt == 0) {
+            await AuthService.invalidateAccessToken(failedToken: token);
+            continue;
+          }
+          break;
+        } on DioException catch (e) {
+          if (e.response?.statusCode == 401 && attempt == 0) {
+            await AuthService.invalidateAccessToken(failedToken: token);
+            continue;
+          }
+          rethrow;
+        }
+      }
 
-      final response = await _dio.get(
-        '/api/kakao-local',
-        queryParameters: params.toJson(),
-        options: Options(headers: {'Authorization': 'Bearer $token'}),
-      );
+      if (response == null) {
+        throw const KakaoApiException('API 호출 중 오류가 발생했습니다.');
+      }
 
       if (response.statusCode == 200) {
         if (response.data == null) {
           throw const KakaoApiException('API 응답 데이터가 없습니다.');
         }
-
-        final searchResponse = KakaoSearchResponse.fromJson(response.data);
-
-        // 캐시 저장 (만료 항목 우선 정리 후 LRU 방식 용량 상한 관리)
-        const int maxCacheEntries = 50;
-        if (searchCache.length >= maxCacheEntries) {
-          searchCache.removeWhere((_, entry) => entry.isExpired);
+        if (response.data is! Map<String, dynamic>) {
+          throw const KakaoApiException('API 응답 형식이 올바르지 않습니다.');
         }
-        if (searchCache.length >= maxCacheEntries) {
-          searchCache.remove(searchCache.keys.first);
-        }
-        searchCache[cacheKey] = CachedSearchResult(
-          response: searchResponse,
-          timestamp: DateTime.now(),
+
+        final searchResponse = KakaoSearchResponse.fromJson(
+          response.data as Map<String, dynamic>,
         );
-        LoggerService.d('Cached restaurant search result: $cacheKey');
+
+        if (generation == _cacheGeneration) {
+          // 캐시 저장 (만료 항목 우선 정리 후 LRU 방식 용량 상한 관리)
+          const int maxCacheEntries = 50;
+          if (searchCache.length >= maxCacheEntries) {
+            searchCache.removeWhere((_, entry) => entry.isExpired);
+          }
+          if (searchCache.length >= maxCacheEntries) {
+            searchCache.remove(searchCache.keys.first);
+          }
+          searchCache[cacheKey] = CachedSearchResult(
+            response: searchResponse,
+            timestamp: DateTime.now(),
+          );
+          LoggerService.d('Cached restaurant search result: $cacheKey');
+        }
 
         return searchResponse;
       } else {
@@ -141,6 +171,8 @@ class KakaoApiService {
       }
     } on KakaoApiException {
       rethrow;
+    } on AuthException {
+      throw const KakaoApiException('인증이 필요합니다. 앱을 다시 시작해주세요.', 401);
     } on DioException catch (e) {
       if (e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.receiveTimeout) {
@@ -225,7 +257,9 @@ class KakaoApiService {
 
   /// 검색 결과 캐시 초기화 (테스트 및 메모리 관리용)
   void clearCache() {
+    _cacheGeneration++;
     searchCache.clear();
+    _inFlightSearches.clear();
     LoggerService.d('KakaoApiService search cache cleared');
   }
 

@@ -56,10 +56,12 @@ void main() {
       storageService: mockStorage,
     );
     UsageTrackingService.mockGetCurrentDate = null;
+    UsageTrackingService.mockFallbackNow = null;
   });
 
   tearDown(() {
     UsageTrackingService.mockGetCurrentDate = null;
+    UsageTrackingService.mockFallbackNow = null;
   });
 
   group('UsageTrackingService 캐싱 및 기능 검증', () {
@@ -201,15 +203,10 @@ void main() {
     });
 
     test('서버 시간 조회 에러 시 로컬 폴백 시간을 기반으로 초기화 및 카운트가 안전하게 연동된다', () async {
-      int serverTimeCallCount = 0;
       UsageTrackingService.mockGetCurrentDate = () async {
-        serverTimeCallCount++;
-        if (serverTimeCallCount == 1) {
-          throw Exception('Server Connection Timeout');
-        }
-        // catch 블록 내 폴백 시간 반환
-        return DateTime(2026, 7, 15, 12, 0);
+        throw Exception('Server Connection Timeout');
       };
+      UsageTrackingService.mockFallbackNow = () => DateTime(2026, 7, 15, 12, 0);
 
       // 기존 날짜는 7월 10일
       mockStorage.store['usage_data.json:review_count'] = 3;
@@ -222,6 +219,30 @@ void main() {
       expect(
         mockStorage.store['usage_data.json:last_reset_date'],
         equals('2026-07-15'),
+      );
+      expect(
+        mockStorage.store['usage_data.json:last_access_timestamp'],
+        isA<int>(),
+      );
+    });
+
+    test('clearCache()는 세션 날짜 캐시(_lastCheckedDate)도 함께 초기화한다', () async {
+      final today = DateTime.utc(2026, 7, 10);
+      UsageTrackingService.mockGetCurrentDate = () async => today;
+      mockStorage.store['usage_data.json:review_count'] = 2;
+      mockStorage.store['usage_data.json:last_reset_date'] = '2026-07-10';
+
+      expect(await trackingService.getReviewCount(), equals(2));
+
+      // 외부에서 저장소 값이 변경된 후 clearCache() 호출 시 재로드 및 재검증되어야 함
+      mockStorage.store['usage_data.json:review_count'] = 4;
+      mockStorage.store['usage_data.json:last_reset_date'] = '2026-07-09';
+      trackingService.clearCache();
+
+      expect(await trackingService.getReviewCount(), equals(0));
+      expect(
+        mockStorage.store['usage_data.json:last_reset_date'],
+        equals('2026-07-10'),
       );
     });
 

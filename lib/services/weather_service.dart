@@ -34,6 +34,7 @@ class WeatherService {
   DateTime? _cachedAt;
   double? _cachedLat;
   double? _cachedLng;
+  int _cacheGeneration = 0;
 
   // 캐시 정책 상수
   static const Duration _cacheDuration = Duration(minutes: 15);
@@ -63,27 +64,41 @@ class WeatherService {
       return _cachedCondition!;
     }
 
+    final generation = ++_cacheGeneration;
     try {
       // Cloudflare Worker 프록시를 통해 날씨 정보 조회 (ApiConfig.proxyUrl 활용)
       final url = Uri.parse('${ApiConfig.proxyUrl}/weather?lat=$lat&lon=$lng');
 
-      String? token;
-      try {
-        token = await AuthService.getValidAccessToken();
-      } catch (e) {
-        LoggerService.w('WeatherService: 토큰 획득 실패: $e');
+      http.Response? response;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        String? token;
+        try {
+          token = await AuthService.getValidAccessToken();
+        } catch (e) {
+          LoggerService.w('WeatherService: 토큰 획득 실패: $e');
+        }
+
+        final headers = <String, String>{
+          'Content-Type': 'application/json',
+          if (token != null && token.isNotEmpty)
+            'Authorization': 'Bearer $token',
+        };
+
+        response = await _client
+            .get(url, headers: headers)
+            .timeout(const Duration(seconds: 10));
+
+        if (response.statusCode == 401 &&
+            token != null &&
+            token.isNotEmpty &&
+            attempt == 0) {
+          await AuthService.invalidateAccessToken(failedToken: token);
+          continue;
+        }
+        break;
       }
 
-      final headers = <String, String>{
-        'Content-Type': 'application/json',
-        if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
-      };
-
-      final response = await _client
-          .get(url, headers: headers)
-          .timeout(const Duration(seconds: 10));
-
-      if (response.statusCode == 200) {
+      if (response != null && response.statusCode == 200) {
         final data = json.decode(utf8.decode(response.bodyBytes));
         if (data is Map<String, dynamic> && data['weather'] is List) {
           final weatherList = data['weather'] as List;
@@ -93,8 +108,9 @@ class WeatherService {
               final main = mainVal.toString().toLowerCase();
               final condition = _mapWeatherCondition(main);
 
-              // 유효한 날씨 상태만 캐시 업데이트
-              if (condition != WeatherCondition.unknown) {
+              // 유효한 날씨 상태만 최신 요청인 경우 캐시 업데이트
+              if (condition != WeatherCondition.unknown &&
+                  generation == _cacheGeneration) {
                 _cachedCondition = condition;
                 _cachedAt = _now;
                 _cachedLat = lat;
@@ -107,7 +123,7 @@ class WeatherService {
         }
         LoggerService.w('WeatherService: Unexpected weather response format');
       } else {
-        LoggerService.e('Weather API Error: ${response.statusCode}');
+        LoggerService.e('Weather API Error: ${response?.statusCode}');
       }
     } catch (e, stack) {
       LoggerService.e('Weather Service Error: $e', e, stack);
@@ -144,6 +160,7 @@ class WeatherService {
 
   /// 날씨 캐시 초기화
   void clearCache() {
+    _cacheGeneration++;
     _cachedCondition = null;
     _cachedAt = null;
     _cachedLat = null;

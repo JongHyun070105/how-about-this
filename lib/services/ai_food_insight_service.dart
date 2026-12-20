@@ -139,40 +139,49 @@ class AiFoodInsightService {
   Future<String?> _fetchAiInsight(Map<String, dynamic> summary) async {
     final url = Uri.parse('${ApiConfig.proxyUrl}/api/food-insight');
 
-    final accessToken = await AuthService.getValidAccessToken();
-
     // streak 데이터를 서버 형식에 맞게 변환
     final streak = summary['streak'] as Map<String, dynamic>?;
+    final body = jsonEncode({
+      'categoryFrequency': summary['categoryFrequency'],
+      'topFoods': summary['topFoods'],
+      'totalReviews': summary['totalReviews'],
+      'weeklyCount': summary['weeklyCount'],
+      'streak': streak,
+      'guidelines': {
+        'tone': '정중한 존댓말(해요체)',
+        'rules': [
+          '**최우선 규칙**: 절대 반말을 사용하지 마세요. 무조건 정중하고 친근한 존댓말(~해요, ~이에요, ~했어요)만 사용해야 합니다.',
+          '사용자를 "님" 또는 "사용자님"으로 부르거나 직접적인 호칭 없이 부드럽게 대화를 이어가세요.',
+          '메시지 예시: "최근 한식을 자주 즐기셨네요! 건강한 식습관을 위해 오늘은 가벼운 샐러드는 어떠신가요? 🌱"',
+          '비속어, 은어, 줄임말 절대 금지',
+          '2~3문장 이내로 간결하고 따뜻하게 작성하세요.',
+          '이모지는 문맥에 맞게 1~2개만 사용하세요.',
+        ],
+      },
+    });
 
-    final response = await _client
-        .post(
-          url,
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer $accessToken',
-          },
-          body: jsonEncode({
-            'categoryFrequency': summary['categoryFrequency'],
-            'topFoods': summary['topFoods'],
-            'totalReviews': summary['totalReviews'],
-            'weeklyCount': summary['weeklyCount'],
-            'streak': streak,
-            'guidelines': {
-              'tone': '정중한 존댓말(해요체)',
-              'rules': [
-                '**최우선 규칙**: 절대 반말을 사용하지 마세요. 무조건 정중하고 친근한 존댓말(~해요, ~이에요, ~했어요)만 사용해야 합니다.',
-                '사용자를 "님" 또는 "사용자님"으로 부르거나 직접적인 호칭 없이 부드럽게 대화를 이어가세요.',
-                '메시지 예시: "최근 한식을 자주 즐기셨네요! 건강한 식습관을 위해 오늘은 가벼운 샐러드는 어떠신가요? 🌱"',
-                '비속어, 은어, 줄임말 절대 금지',
-                '2~3문장 이내로 간결하고 따뜻하게 작성하세요.',
-                '이모지는 문맥에 맞게 1~2개만 사용하세요.',
-              ],
+    http.Response? response;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final accessToken = await AuthService.getValidAccessToken();
+      response = await _client
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $accessToken',
             },
-          }),
-        )
-        .timeout(_httpTimeout);
+            body: body,
+          )
+          .timeout(_httpTimeout);
 
-    if (response.statusCode == 200) {
+      if (response.statusCode == 401 && attempt == 0) {
+        await AuthService.invalidateAccessToken(failedToken: accessToken);
+        continue;
+      }
+      break;
+    }
+
+    if (response != null && response.statusCode == 200) {
       final data = jsonDecode(utf8.decode(response.bodyBytes));
       final insight = data is Map<String, dynamic>
           ? data['insight'] as String?
@@ -188,7 +197,7 @@ class AiFoodInsightService {
       }
     }
 
-    LoggerService.e('AI 인사이트 응답 실패: ${response.statusCode}');
+    LoggerService.e('AI 인사이트 응답 실패: ${response?.statusCode}');
     return null;
   }
 

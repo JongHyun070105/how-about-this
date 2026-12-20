@@ -371,5 +371,42 @@ void main() {
       final ownedService = KakaoApiService();
       ownedService.dispose();
     });
+
+    test('JSON 객체가 아닌 응답 데이터는 KakaoApiException을 던진다', () async {
+      mockDio.mockResponse = Response(
+        requestOptions: RequestOptions(path: '/api/kakao-local'),
+        statusCode: 200,
+        data: ['unexpected'],
+      );
+
+      const params = RestaurantSearchParams(
+        query: '초밥',
+        latitude: 37.497942,
+        longitude: 127.027610,
+      );
+
+      await expectLater(
+        () => kakaoApiService.searchPlaces(params),
+        throwsA(isA<KakaoApiException>()),
+      );
+    });
+
+    test('KakaoPlace.kakaoMapUrl은 특수문자가 포함된 상호명을 URL 인코딩한다', () {
+      const place = KakaoPlace(
+        id: '1',
+        placeName: '피자&치킨, 강남#1',
+        categoryName: '음식점 > 양식',
+        categoryGroupCode: 'FD6',
+        categoryGroupName: '음식점',
+        phone: '',
+        addressName: '서울 강남구',
+        x: '127.0',
+        y: '37.5',
+      );
+      expect(
+        place.kakaoMapUrl,
+        'https://map.kakao.com/link/map/${Uri.encodeComponent('피자&치킨, 강남#1')},37.5,127.0',
+      );
+    });
   });
 }

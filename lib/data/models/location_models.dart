@@ -91,7 +91,7 @@ class KakaoPlace {
 
   /// 카카오맵 URL 생성
   String get kakaoMapUrl {
-    return 'https://map.kakao.com/link/map/$placeName,$y,$x';
+    return 'https://map.kakao.com/link/map/${Uri.encodeComponent(placeName)},$y,$x';
   }
 
   @override

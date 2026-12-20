@@ -59,7 +59,21 @@ class AuthService {
   static String? _cachedDeviceInfo;
   static Future<String>? _inFlightTokenRequest;
   static Future<void>? _initFuture;
+  static Future<void>? _storageQueue;
   static int _authGeneration = 0;
+
+  static Future<T> _runStorageSerialized<T>(Future<T> Function() action) {
+    final previous = _storageQueue;
+    final future = previous == null ? action() : previous.then((_) => action());
+    final tail = future.then<void>((_) {}, onError: (_) {});
+    _storageQueue = tail;
+    tail.whenComplete(() {
+      if (identical(_storageQueue, tail)) {
+        _storageQueue = null;
+      }
+    });
+    return future;
+  }
 
   static bool get _hasValidCachedToken =>
       _cachedAccessToken != null &&
@@ -125,6 +139,10 @@ class AuthService {
         } catch (e, stack) {
           LoggerService.e('Token refresh unexpected error', e, stack);
         }
+      }
+
+      if (generation != _authGeneration) {
+        throw AuthException('인증 세션이 초기화되었습니다.');
       }
 
       // 새 토큰 발급
@@ -260,23 +278,24 @@ class AuthService {
     String refreshToken,
     int expiresIn,
     int generation,
-  ) async {
-    if (generation != _authGeneration) return;
+  ) {
     final expiry = DateTime.now().add(Duration(seconds: expiresIn));
+    return _runStorageSerialized(() async {
+      if (generation != _authGeneration) return;
+      await Future.wait([
+        _secureStorage.write(key: _tokenKey, value: accessToken),
+        _secureStorage.write(key: _refreshTokenKey, value: refreshToken),
+        _secureStorage.write(
+          key: _tokenExpiryKey,
+          value: expiry.toIso8601String(),
+        ),
+      ]);
 
-    await Future.wait([
-      _secureStorage.write(key: _tokenKey, value: accessToken),
-      _secureStorage.write(key: _refreshTokenKey, value: refreshToken),
-      _secureStorage.write(
-        key: _tokenExpiryKey,
-        value: expiry.toIso8601String(),
-      ),
-    ]);
-
-    if (generation != _authGeneration) return;
-    _cachedAccessToken = accessToken;
-    _cachedRefreshToken = refreshToken;
-    _tokenExpiry = expiry;
+      if (generation != _authGeneration) return;
+      _cachedAccessToken = accessToken;
+      _cachedRefreshToken = refreshToken;
+      _tokenExpiry = expiry;
+    });
   }
 
   /// 액세스 토큰만 캐싱
@@ -284,21 +303,22 @@ class AuthService {
     String accessToken,
     int expiresIn,
     int generation,
-  ) async {
-    if (generation != _authGeneration) return;
+  ) {
     final expiry = DateTime.now().add(Duration(seconds: expiresIn));
+    return _runStorageSerialized(() async {
+      if (generation != _authGeneration) return;
+      await Future.wait([
+        _secureStorage.write(key: _tokenKey, value: accessToken),
+        _secureStorage.write(
+          key: _tokenExpiryKey,
+          value: expiry.toIso8601String(),
+        ),
+      ]);
 
-    await Future.wait([
-      _secureStorage.write(key: _tokenKey, value: accessToken),
-      _secureStorage.write(
-        key: _tokenExpiryKey,
-        value: expiry.toIso8601String(),
-      ),
-    ]);
-
-    if (generation != _authGeneration) return;
-    _cachedAccessToken = accessToken;
-    _tokenExpiry = expiry;
+      if (generation != _authGeneration) return;
+      _cachedAccessToken = accessToken;
+      _tokenExpiry = expiry;
+    });
   }
 
   /// 401 응답 등으로 거부된 액세스 토큰만 무효화 (리프레시 토큰은 보존하여 재발급 허용)
@@ -308,16 +328,19 @@ class AuthService {
         _cachedAccessToken != failedToken) {
       return;
     }
+    _authGeneration++;
     _cachedAccessToken = null;
     _tokenExpiry = null;
-    try {
-      await Future.wait([
-        _secureStorage.delete(key: _tokenKey),
-        _secureStorage.delete(key: _tokenExpiryKey),
-      ]);
-    } catch (e, stack) {
-      LoggerService.e('Failed to clear invalidated access token', e, stack);
-    }
+    await _runStorageSerialized(() async {
+      try {
+        await Future.wait([
+          _secureStorage.delete(key: _tokenKey),
+          _secureStorage.delete(key: _tokenExpiryKey),
+        ]);
+      } catch (e, stack) {
+        LoggerService.e('Failed to clear invalidated access token', e, stack);
+      }
+    });
   }
 
   /// 토큰 캐시 클리어 (deviceId는 보존)
@@ -335,11 +358,13 @@ class AuthService {
       _inFlightTokenRequest = null;
     }
 
-    await Future.wait([
-      _secureStorage.delete(key: _tokenKey),
-      _secureStorage.delete(key: _refreshTokenKey),
-      _secureStorage.delete(key: _tokenExpiryKey),
-    ]);
+    await _runStorageSerialized(() async {
+      await Future.wait([
+        _secureStorage.delete(key: _tokenKey),
+        _secureStorage.delete(key: _refreshTokenKey),
+        _secureStorage.delete(key: _tokenExpiryKey),
+      ]);
+    });
   }
 
   /// 디바이스 ID 가져오기 또는 생성

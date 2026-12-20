@@ -11,6 +11,9 @@ class UsageTrackingService {
   @visibleForTesting
   static Future<DateTime> Function()? mockGetCurrentDate;
 
+  @visibleForTesting
+  static DateTime Function()? mockFallbackNow;
+
   // 메모리 캐시 변수
   int? _cachedReviewCount;
   int? _cachedTotalRecommendationCount;
@@ -33,11 +36,18 @@ class UsageTrackingService {
   String? _lastCheckedDate;
 
   /// 동시 읽기/증가/리셋 간 레이스 방지 직렬화 큐
-  Future<void> _operationQueue = Future<void>.value();
+  Future<void>? _operationQueue;
 
   Future<T> _runLocked<T>(Future<T> Function() action) {
-    final future = _operationQueue.then((_) => action());
-    _operationQueue = future.then<void>((_) {}, onError: (_) {});
+    final previous = _operationQueue;
+    final future = previous == null ? action() : previous.then((_) => action());
+    final tail = future.then<void>((_) {}, onError: (_) {});
+    _operationQueue = tail;
+    tail.whenComplete(() {
+      if (identical(_operationQueue, tail)) {
+        _operationQueue = null;
+      }
+    });
     return future;
   }
 
@@ -149,13 +159,25 @@ class UsageTrackingService {
       );
     } catch (e) {
       LoggerService.e('Error in _resetCountsIfNewDay: $e');
-      // 에러 발생 시 로컬 시간 사용 (폴백)
-      final now = mockGetCurrentDate != null
-          ? await mockGetCurrentDate!()
-          : DateTime.now().toUtc().add(const Duration(hours: 9));
-      final nowDateStr = now.toIso8601String().substring(0, 10);
+      // 에러 발생 시 로컬 시간(KST)으로 안전 폴백 (실패한 mockGetCurrentDate 재호출 금지)
+      final koreaNow =
+          mockFallbackNow?.call() ??
+          DateTime.now().toUtc().add(const Duration(hours: 9));
+      final fallbackDate = DateTime.utc(
+        koreaNow.year,
+        koreaNow.month,
+        koreaNow.day,
+      );
+      final nowDateStr = fallbackDate.toIso8601String().substring(0, 10);
+      final nowTimestamp = fallbackDate.millisecondsSinceEpoch;
 
       await _ensureCached();
+      final lastAccessTimestamp = _cachedLastAccessTimestamp;
+      if (lastAccessTimestamp != null &&
+          lastAccessTimestamp > 0 &&
+          nowTimestamp < lastAccessTimestamp) {
+        return;
+      }
       final lastResetDateStr = _cachedLastResetDate;
 
       if (lastResetDateStr != null &&
@@ -170,11 +192,13 @@ class UsageTrackingService {
       _cachedReviewCount = 0;
       _cachedTotalRecommendationCount = 0;
       _cachedLastResetDate = nowDateStr;
+      _cachedLastAccessTimestamp = nowTimestamp;
 
       await _storageService.setValues(_usageDataFile, {
         _reviewCountKey: 0,
         _totalRecommendationCountKey: 0,
         _lastResetDateKey: nowDateStr,
+        _lastAccessTimestampKey: nowTimestamp,
       });
       _lastCheckedDate = nowDateStr;
     }
@@ -274,6 +298,7 @@ class UsageTrackingService {
 
   /// 캐시 초기화 (테스트 및 초기화 용도)
   void clearCache() {
+    _lastCheckedDate = null;
     _cachedReviewCount = null;
     _cachedTotalRecommendationCount = null;
     _cachedLastResetDate = null;
