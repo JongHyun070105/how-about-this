@@ -5,7 +5,7 @@ import { RateLimiter } from "../src/RateLimiter.js";
 import { resetAppCheckJwksCacheForTesting, verifyFirebaseAppCheckToken } from "../src/appCheck.js";
 import worker from "../src/index.js";
 import { generateJWT, jsonResponse, normalizeClientIp, verifyJWT } from "../src/utils.js";
-import { handleConfig, handleFoodInsight, handleGeminiProxy, handleKakaoLocalProxy, handleTokenGeneration, handleTokenRefresh, handleWeatherProxy } from "../src/handlers.js";
+import { handleConfig, handleFoodInsight, handleGeminiProxy, handleKakaoLocalProxy, handleServerTime, handleTokenGeneration, handleTokenRefresh, handleWeatherProxy } from "../src/handlers.js";
 import { normalizeGeminiRequest, validateFoodInsightInput } from "../src/requestValidation.js";
 
 const SECRET = "hardening-test-secret-not-a-credential";
@@ -114,7 +114,7 @@ test("Kakao rejects category cache-key delimiters before accessing cache/upstrea
 });
 
 test("weather sends validated numeric coordinates consistently to cache and upstream", async (t) => {
-  const token = await generateJWT({ type: "access" }, SECRET, 60);
+  const token = await generateJWT({ type: "access", deviceId: "one", deviceHash: "hash-weather" }, SECRET, 60);
   let cacheUrl;
   let upstreamUrl;
   const originalCaches = Object.getOwnPropertyDescriptor(globalThis, "caches");
@@ -464,8 +464,9 @@ test("normalizeClientIp collapses IPv6 /64 peers and preserves IPv4 and IPv4-map
     normalizeClientIp("2001:db8:abcd:13::1"),
   );
   assert.equal(normalizeClientIp("203.0.113.10"), "203.0.113.10");
-  assert.equal(normalizeClientIp("::ffff:203.0.113.10"), "::ffff:203.0.113.10");
-  assert.notEqual(normalizeClientIp("::ffff:203.0.113.10"), "::ffff:203.0.113.11");
+  assert.equal(normalizeClientIp("::ffff:203.0.113.10"), "203.0.113.10");
+  assert.equal(normalizeClientIp("0000:0000:0000:0000:0000:ffff:cb00:710a"), "203.0.113.10");
+  assert.notEqual(normalizeClientIp("::ffff:203.0.113.10"), normalizeClientIp("::ffff:203.0.113.11"));
 });
 
 test("handleGeminiProxy validates before Durable Object, strips Authorization, and enforces per-device limit", async () => {
@@ -606,4 +607,199 @@ test("validateFoodInsightInput sanitizes prompt injection markers and wraps prom
   assert.equal(res.status, 200);
   assert.ok(sentPrompt.includes("<user_data>"));
   assert.ok(sentPrompt.includes("</user_data>"));
+});
+
+test("worker global try/catch converts rejected async handler errors into 500 JSON with CORS headers", async () => {
+  const env = {
+    APP_CHECK_ENFORCEMENT: "invalid-mode",
+    JWT_SECRET: SECRET,
+    RATE_LIMITER: {
+      idFromName: (name) => name,
+      get: () => ({
+        fetch: async () => new Response(JSON.stringify({ allowed: true, retryAfter: 0 }), { status: 200 }),
+      }),
+    },
+  };
+
+  const response = await worker.fetch(
+    new Request("https://worker.test/api/auth/refresh", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: "any" }),
+    }),
+    env,
+    { waitUntil: () => {} },
+  );
+
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.deepEqual(await response.json(), { error: "Internal server error" });
+});
+
+test("upstream 401 and 403 errors map to 502 instead of triggering client JWT invalidation", async (t) => {
+  const token = await generateJWT({ type: "access", deviceId: "one", deviceHash: "hash-1" }, SECRET, 60);
+  const originalCaches = Object.getOwnPropertyDescriptor(globalThis, "caches");
+  t.after(() => {
+    if (originalCaches) Object.defineProperty(globalThis, "caches", originalCaches);
+    else delete globalThis.caches;
+  });
+  globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
+
+  let nextStatus = 401;
+  t.mock.method(globalThis, "fetch", async () => new Response("bad upstream key", { status: nextStatus }));
+
+  const kakaoRes = await handleKakaoLocalProxy(
+    new Request("https://worker.test/api/kakao-local?query=pizza&x=127&y=37", {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    { JWT_SECRET: SECRET, KAKAO_API_KEY: "test-key" },
+    { waitUntil: () => {} },
+  );
+  assert.equal(kakaoRes.status, 502);
+
+  nextStatus = 403;
+  const weatherRes = await handleWeatherProxy(
+    new Request("https://worker.test/weather?lat=37.5&lon=127.0", {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    { JWT_SECRET: SECRET, OPEN_WEATHER_MAP_API_KEY: "test-key" },
+    { waitUntil: () => {} },
+  );
+  assert.equal(weatherRes.status, 502);
+
+  nextStatus = 401;
+  const geminiProxy = new GeminiProxyV2({}, { GEMINI_API_KEY: "test-key" });
+  const geminiRes = await geminiProxy.fetch(new Request("https://gemini-proxy.internal/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      endpoint: "generateContent",
+      requestBody: { contents: [{ parts: [{ text: "hello" }] }] },
+    }),
+  }));
+  assert.equal(geminiRes.status, 502);
+});
+
+test("Kakao and Weather reject whitespace-only params and Kakao caps size at 15", async () => {
+  const token = await generateJWT({ type: "access", deviceId: "one", deviceHash: "hash-1" }, SECRET, 60);
+  const headers = { Authorization: `Bearer ${token}` };
+
+  for (const url of [
+    "https://worker.test/api/kakao-local?query=%20&x=127&y=37",
+    "https://worker.test/api/kakao-local?query=pizza&x=%20&y=37",
+    "https://worker.test/api/kakao-local?query=pizza&x=127&y=%20",
+    "https://worker.test/api/kakao-local?query=pizza&x=127&y=37&radius=%20",
+    "https://worker.test/api/kakao-local?query=pizza&x=127&y=37&size=16",
+  ]) {
+    const res = await handleKakaoLocalProxy(new Request(url, { headers }), { JWT_SECRET: SECRET });
+    assert.equal(res.status, 400, url);
+  }
+
+  for (const url of [
+    "https://worker.test/weather?lat=%20&lon=127",
+    "https://worker.test/weather?lat=37&lon=%20",
+  ]) {
+    const res = await handleWeatherProxy(new Request(url, { headers }), { JWT_SECRET: SECRET });
+    assert.equal(res.status, 400, url);
+  }
+});
+
+test("Gemini, Weather, and ServerTime require deviceHash and ServerTime enforces device rate limit", async () => {
+  const noHashToken = await generateJWT({ type: "access", deviceId: "one" }, SECRET, 60);
+  const noHashHeaders = { Authorization: `Bearer ${noHashToken}`, "Content-Type": "application/json" };
+
+  assert.equal((await handleGeminiProxy(new Request("https://worker.test/api/gemini-proxy", {
+    method: "POST", headers: noHashHeaders, body: "{}",
+  }), { JWT_SECRET: SECRET })).status, 401);
+
+  assert.equal((await handleWeatherProxy(new Request("https://worker.test/weather?lat=37&lon=127", {
+    headers: noHashHeaders,
+  }), { JWT_SECRET: SECRET })).status, 401);
+
+  assert.equal((await handleServerTime(new Request("https://worker.test/api/server-time", {
+    headers: noHashHeaders,
+  }), { JWT_SECRET: SECRET })).status, 401);
+
+  const validToken = await generateJWT({ type: "access", deviceId: "one", deviceHash: "hash-time" }, SECRET, 60);
+  const blockedEnv = {
+    JWT_SECRET: SECRET,
+    RATE_LIMITER: {
+      idFromName: (name) => name,
+      get: () => ({
+        fetch: async () => new Response(JSON.stringify({ allowed: false, retryAfter: 15 }), { status: 429 }),
+      }),
+    },
+  };
+  const blockedRes = await handleServerTime(new Request("https://worker.test/api/server-time", {
+    headers: { Authorization: `Bearer ${validToken}` },
+  }), blockedEnv);
+  assert.equal(blockedRes.status, 429);
+  assert.equal(blockedRes.headers.get("Retry-After"), "15");
+});
+
+test("App Check falls back to stale JWKS on routine refresh failure and returns 503 when JWKS is unreachable in enforce mode", async (t) => {
+  resetAppCheckJwksCacheForTesting();
+  t.after(() => resetAppCheckJwksCacheForTesting());
+
+  const pair = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"],
+  );
+  const jwk = { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "kid-stale", kty: "RSA" };
+
+  let nowMs = 1_700_000_000_000;
+  t.mock.method(Date, "now", () => nowMs);
+
+  let shouldFail = false;
+  t.mock.method(globalThis, "fetch", async () => {
+    if (shouldFail) return new Response("down", { status: 503 });
+    return new Response(JSON.stringify({ keys: [jwk] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=120" },
+    });
+  });
+
+  const env = {
+    APP_CHECK_ENFORCEMENT: "enforce",
+    FIREBASE_PROJECT_NUMBER: "123456789",
+    FIREBASE_APP_IDS: "1:123456789:android:abc",
+    JWT_SECRET: SECRET,
+    MIN_APP_VERSION: "1.0.0",
+  };
+  const token = await createSignedAppCheckToken({
+    kid: "kid-stale",
+    privateKey: pair.privateKey,
+    projectNumber: "123456789",
+    appId: "1:123456789:android:abc",
+    nowSeconds: Math.floor(nowMs / 1000),
+  });
+
+  // Prime JWKS cache
+  assert.equal((await verifyFirebaseAppCheckToken(token, env)).sub, "1:123456789:android:abc");
+
+  // Expire TTL and fail upstream -> stale JWKS fallback still verifies valid token
+  nowMs += 130_000;
+  shouldFail = true;
+  assert.equal((await verifyFirebaseAppCheckToken(token, env)).sub, "1:123456789:android:abc");
+
+  // Cold cache with unreachable JWKS returns 503 in enforce mode
+  resetAppCheckJwksCacheForTesting();
+  const res = await handleTokenGeneration(new Request("https://worker.test/api/auth/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Firebase-AppCheck": token },
+    body: JSON.stringify({ deviceId: "dev-1", appVersion: "1.15.0" }),
+  }), env);
+  assert.equal(res.status, 503);
+
+  // Oversized App Check token is rejected before decoding
+  await assert.rejects(
+    verifyFirebaseAppCheckToken("a".repeat(4097), env),
+    /Invalid App Check token/,
+  );
+});
+
+test("generateJWT fails clearly when JWT_SECRET is missing", async () => {
+  await assert.rejects(generateJWT({ type: "access" }, "", 60), /JWT secret is not configured/);
+  await assert.rejects(generateJWT({ type: "access" }, undefined, 60), /JWT secret is not configured/);
 });
