@@ -7,23 +7,44 @@ class AppAttestationService {
   AppAttestationService._();
 
   static bool _initialized = false;
+  static Future<void>? _initFuture;
 
-  static Future<void> initialize() async {
-    if (_initialized) return;
+  static Future<void> initialize() {
+    if (_initialized) return Future<void>.value();
+    final pending = _initFuture;
+    if (pending != null) return pending;
 
-    await FirebaseAppCheck.instance.activate(
-      providerAndroid: kReleaseMode
-          ? const AndroidPlayIntegrityProvider()
-          : const AndroidDebugProvider(),
-      providerApple: kReleaseMode
-          ? const AppleAppAttestWithDeviceCheckFallbackProvider()
-          : const AppleDebugProvider(),
-    );
-    await FirebaseAppCheck.instance.setTokenAutoRefreshEnabled(true);
-    _initialized = true;
+    final future = () async {
+      await FirebaseAppCheck.instance.activate(
+        providerAndroid: kReleaseMode
+            ? const AndroidPlayIntegrityProvider()
+            : const AndroidDebugProvider(),
+        providerApple: kReleaseMode
+            ? const AppleAppAttestWithDeviceCheckFallbackProvider()
+            : const AppleDebugProvider(),
+      );
+      await FirebaseAppCheck.instance.setTokenAutoRefreshEnabled(true);
+      _initialized = true;
+    }();
+
+    _initFuture = future;
+    return future.whenComplete(() {
+      if (identical(_initFuture, future)) {
+        _initFuture = null;
+      }
+    });
   }
 
   static Future<String?> getToken() async {
+    final pending = _initFuture;
+    if (!_initialized && pending != null) {
+      try {
+        await pending;
+      } catch (error, stack) {
+        LoggerService.e('App attestation initialization failed', error, stack);
+        return null;
+      }
+    }
     if (!_initialized) return null;
     try {
       return await FirebaseAppCheck.instance.getToken();

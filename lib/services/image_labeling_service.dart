@@ -26,8 +26,12 @@ class ImageLabelingService {
 
   Future<List<String>> getLabels(File imageFile) async {
     try {
-      final foodName = await _apiProxyService.analyzeFoodImage(imageFile);
-      if (foodName == 'NOT_FOOD' || foodName == '음식 아님') {
+      final foodName = (await _apiProxyService.analyzeFoodImage(
+        imageFile,
+      )).trim();
+      if (foodName.isEmpty ||
+          foodName.toUpperCase() == 'NOT_FOOD' ||
+          foodName == '음식 아님') {
         return [];
       }
       return [foodName];

@@ -38,6 +38,22 @@ class NotificationService {
   bool? _lunchEnabledCached;
   bool? _dinnerEnabledCached;
 
+  /// 알림 예약/취소/갱신 직렬화 큐
+  Future<void>? _operationQueue;
+
+  Future<T> _runSerialized<T>(Future<T> Function() action) {
+    final previous = _operationQueue;
+    final future = previous == null ? action() : previous.then((_) => action());
+    final tail = future.then<void>((_) {}, onError: (_) {});
+    _operationQueue = tail;
+    tail.whenComplete(() {
+      if (identical(_operationQueue, tail)) {
+        _operationQueue = null;
+      }
+    });
+    return future;
+  }
+
   /// SharedPreferences 데이터를 메모리 캐시로 최초 1회 로드
   Future<void> _ensureCached() async {
     if (_lunchEnabledCached != null && _dinnerEnabledCached != null) {
@@ -176,49 +192,58 @@ class NotificationService {
     await _ensureCached();
 
     if (_lunchEnabledCached == true) {
-      await _scheduleLunchNotification();
+      try {
+        await _scheduleLunchNotification();
+      } catch (e, stack) {
+        LoggerService.e('점심 알림 복원 실패', e, stack);
+      }
     }
     if (_dinnerEnabledCached == true) {
-      await _scheduleDinnerNotification();
+      try {
+        await _scheduleDinnerNotification();
+      } catch (e, stack) {
+        LoggerService.e('저녁 알림 복원 실패', e, stack);
+      }
     }
   }
 
   /// 점심 알림 활성화/비활성화
-  Future<void> toggleLunchNotification(bool enabled) async {
-    final prefs = await _getPrefs();
-    await prefs.setBool(_lunchEnabledKey, enabled);
-    _lunchEnabledCached = enabled;
+  Future<void> toggleLunchNotification(bool enabled) =>
+      _runSerialized(() async {
+        if (enabled) {
+          await _scheduleLunchNotification();
+        } else {
+          await _notifications.cancel(_lunchNotificationId);
+        }
 
-    if (enabled) {
-      await _scheduleLunchNotification();
-    } else {
-      await _notifications.cancel(_lunchNotificationId);
-    }
-  }
+        final prefs = await _getPrefs();
+        await prefs.setBool(_lunchEnabledKey, enabled);
+        _lunchEnabledCached = enabled;
+      });
 
   /// 저녁 알림 활성화/비활성화
-  Future<void> toggleDinnerNotification(bool enabled) async {
-    final prefs = await _getPrefs();
-    await prefs.setBool(_dinnerEnabledKey, enabled);
-    _dinnerEnabledCached = enabled;
+  Future<void> toggleDinnerNotification(bool enabled) =>
+      _runSerialized(() async {
+        if (enabled) {
+          await _scheduleDinnerNotification();
+        } else {
+          await _notifications.cancel(_dinnerNotificationId);
+        }
 
-    if (enabled) {
-      await _scheduleDinnerNotification();
-    } else {
-      await _notifications.cancel(_dinnerNotificationId);
-    }
-  }
+        final prefs = await _getPrefs();
+        await prefs.setBool(_dinnerEnabledKey, enabled);
+        _dinnerEnabledCached = enabled;
+      });
 
   /// 개인화 알림 메시지 업데이트
   ///
   /// 히스토리 데이터를 받아 개인화된 알림 메시지로 알림을 재예약합니다.
-  Future<void> updatePersonalizedMessages(
-    List<ReviewHistoryEntry> history,
-  ) async {
-    _history = List.unmodifiable(history);
-    // 활성화된 알림이 있으면 개인화 메시지로 재예약
-    await _restoreNotifications();
-  }
+  Future<void> updatePersonalizedMessages(List<ReviewHistoryEntry> history) =>
+      _runSerialized(() async {
+        _history = List.unmodifiable(history);
+        // 활성화된 알림이 있으면 개인화 메시지로 재예약
+        await _restoreNotifications();
+      });
 
   /// 점심 알림 예약
   Future<void> _scheduleLunchNotification() async {
@@ -286,7 +311,7 @@ class NotificationService {
       body,
       scheduledDate,
       details,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       matchDateTimeComponents: DateTimeComponents.time, // 매일 반복
     );
 
@@ -326,7 +351,7 @@ class NotificationService {
   }
 
   /// 모든 알림 취소
-  Future<void> cancelAllNotifications() async {
+  Future<void> cancelAllNotifications() => _runSerialized(() async {
     await _notifications.cancelAll();
 
     final prefs = await _getPrefs();
@@ -335,5 +360,5 @@ class NotificationService {
 
     _lunchEnabledCached = false;
     _dinnerEnabledCached = false;
-  }
+  });
 }
