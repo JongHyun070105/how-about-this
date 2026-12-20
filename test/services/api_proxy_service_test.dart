@@ -62,7 +62,7 @@ void main() {
           tokenProvider: () async => 'test-token-123',
         );
 
-        expect(
+        await expectLater(
           () => service.generateContent('test'),
           throwsA(isA<ApiException>()),
         );
@@ -86,7 +86,7 @@ void main() {
           tokenProvider: () async => 'test-token-123',
         );
 
-        expect(
+        await expectLater(
           () => service.generateContent('test'),
           throwsA(
             isA<GeminiApiException>().having(
@@ -99,8 +99,10 @@ void main() {
       });
 
       test('evictImage 호출 시 예외 없이 이미지 캐시를 해제한다', () {
-        ApiProxyService.clearImageCache();
-        ApiProxyService.evictImage('/tmp/test_image.jpg');
+        expect(() {
+          ApiProxyService.clearImageCache();
+          ApiProxyService.evictImage('/tmp/test_image.jpg');
+        }, returnsNormally);
       });
 
       test('Authorization 헤더에 Bearer 토큰 포함', () async {

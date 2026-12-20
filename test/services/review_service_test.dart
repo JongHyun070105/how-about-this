@@ -37,18 +37,34 @@ class FakeApiProxyService extends ApiProxyService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  // path_provider 플랫폼 채널 모킹
-  setUpAll(() {
+  late Directory isolatedTempDir;
+
+  // path_provider 플랫폼 채널 모킹 (격리된 임시 디렉토리 사용)
+  setUpAll(() async {
+    isolatedTempDir = await Directory.systemTemp.createTemp(
+      'review_service_test_',
+    );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('plugins.flutter.io/path_provider'),
           (MethodCall methodCall) async {
             if (methodCall.method == 'getTemporaryDirectory') {
-              return Directory.systemTemp.path;
+              return isolatedTempDir.path;
             }
             return null;
           },
         );
+  });
+
+  tearDownAll(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          null,
+        );
+    if (await isolatedTempDir.exists()) {
+      await isolatedTempDir.delete(recursive: true);
+    }
   });
 
   late ProviderContainer container;
@@ -67,7 +83,7 @@ void main() {
     img.fill(image, color: img.ColorRgb8(255, 255, 255));
     final jpegBytes = img.encodeJpg(image);
 
-    testImageFile = File('${Directory.systemTemp.path}/test_image.jpg');
+    testImageFile = File('${isolatedTempDir.path}/test_image.jpg');
     await testImageFile.writeAsBytes(jpegBytes);
 
     container = ProviderContainer(
@@ -100,11 +116,7 @@ void main() {
 
       expect(results, ['정말 맛있어요!']);
 
-      // 임시 파일 삭제 대기
-      await Future.delayed(const Duration(milliseconds: 100));
-
-      final tempDir = Directory(Directory.systemTemp.path);
-      final hasTempOptimizedFiles = tempDir.listSync().any(
+      final hasTempOptimizedFiles = isolatedTempDir.listSync().any(
         (file) => file.path.contains('optimized_'),
       );
       expect(hasTempOptimizedFiles, isFalse, reason: '임시 최적화 파일이 삭제되어야 합니다.');
@@ -124,12 +136,12 @@ void main() {
 
       final reviewService = container.read(reviewServiceProvider);
 
-      expect(() => reviewService.generateReviewsFromState(), throwsException);
+      await expectLater(
+        () => reviewService.generateReviewsFromState(),
+        throwsException,
+      );
 
-      await Future.delayed(const Duration(milliseconds: 100));
-
-      final tempDir = Directory(Directory.systemTemp.path);
-      final hasTempOptimizedFiles = tempDir.listSync().any(
+      final hasTempOptimizedFiles = isolatedTempDir.listSync().any(
         (file) => file.path.contains('optimized_'),
       );
       expect(
@@ -153,15 +165,12 @@ void main() {
 
       final reviewService = container.read(reviewServiceProvider);
 
-      expect(
+      await expectLater(
         () => reviewService.generateReviewsFromState(),
         throwsA(isA<TimeoutException>()),
       );
 
-      await Future.delayed(const Duration(milliseconds: 100));
-
-      final tempDir = Directory(Directory.systemTemp.path);
-      final hasTempOptimizedFiles = tempDir.listSync().any(
+      final hasTempOptimizedFiles = isolatedTempDir.listSync().any(
         (file) => file.path.contains('optimized_'),
       );
       expect(
@@ -174,7 +183,7 @@ void main() {
     test('이미 작은 원본 이미지는 생성 중 상태가 초기화되어도 삭제되지 않는다', () async {
       final smallImage = img.Image(width: 200, height: 200);
       img.fill(smallImage, color: img.ColorRgb8(200, 200, 200));
-      final smallFile = File('${Directory.systemTemp.path}/small_original.jpg');
+      final smallFile = File('${isolatedTempDir.path}/small_original.jpg');
       await smallFile.writeAsBytes(img.encodeJpg(smallImage));
       addTearDown(() async {
         if (await smallFile.exists()) {
@@ -205,6 +214,35 @@ void main() {
         await smallFile.exists(),
         isTrue,
         reason: '최적화 임시 파일이 아닌 원본 이미지는 삭제되면 안 됩니다.',
+      );
+    });
+
+    test('필수 입력값이 누락되면 API 호출 전에 예외를 던진다', () async {
+      final reviewService = container.read(reviewServiceProvider);
+
+      // 음식명 누락
+      await expectLater(
+        () => reviewService.generateReviewsFromState(),
+        throwsException,
+      );
+
+      // 별점 누락
+      final notifier = container.read(reviewProvider.notifier);
+      notifier.setFoodName('짜장면');
+      await expectLater(
+        () => reviewService.generateReviewsFromState(),
+        throwsException,
+      );
+
+      // 스타일 누락
+      notifier.setDeliveryRating(5);
+      notifier.setTasteRating(5);
+      notifier.setPortionRating(5);
+      notifier.setPriceRating(5);
+      notifier.setSelectedReviewStyle('');
+      await expectLater(
+        () => reviewService.generateReviewsFromState(),
+        throwsException,
       );
     });
   });

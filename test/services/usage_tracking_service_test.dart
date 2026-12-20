@@ -160,10 +160,10 @@ void main() {
           .add(const Duration(hours: 5))
           .millisecondsSinceEpoch;
 
-      // 과거 시간으로 조회했을 때 예외 크래시 없이 정상 흐름을 타는지 검증
+      // 과거 시간으로 조회했을 때 예외 크래시 없이 기존 카운트를 유지한다
       UsageTrackingService.mockGetCurrentDate = () async => baseTime;
 
-      expect(() => trackingService.getReviewCount(), returnsNormally);
+      expect(await trackingService.getReviewCount(), equals(1));
     });
 
     test('일일 사용량 제한에 도달하면 추가 카운트 증가가 차단되고 false를 반환한다', () async {

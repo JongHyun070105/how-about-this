@@ -73,5 +73,53 @@ void main() {
       await appReviewService.forceRequestReview();
       verify(mockInAppReview.requestReview()).called(1);
     });
+
+    test('쿨다운 기간 내에는 임계치를 다시 달성해도 리뷰 팝업을 생략하고 기간 경과 후 재요청한다', () async {
+      when(mockInAppReview.isAvailable()).thenAnswer((_) async => true);
+      when(mockInAppReview.requestReview()).thenAnswer((_) async => {});
+
+      // 첫 사이클 (3회) -> 요청 발생 + 쿨다운 타임스탬프 저장
+      for (int i = 0; i < 3; i++) {
+        await appReviewService.onReviewGenerated();
+      }
+      verify(mockInAppReview.requestReview()).called(1);
+
+      // 쿨다운 내 두 번째 사이클 (3회) -> 생략됨
+      for (int i = 0; i < 3; i++) {
+        await appReviewService.onReviewGenerated();
+      }
+      verifyNever(mockInAppReview.requestReview());
+
+      // 15일 전으로 타임스탬프 이동 -> 쿨다운 만료 후 재요청됨
+      final prefs = await SharedPreferences.getInstance();
+      final expiredMillis = DateTime.now()
+          .subtract(const Duration(days: 15))
+          .millisecondsSinceEpoch;
+      await prefs.setInt('review_last_prompt_timestamp', expiredMillis);
+
+      for (int i = 0; i < 3; i++) {
+        await appReviewService.onReviewGenerated();
+      }
+      verify(mockInAppReview.requestReview()).called(1);
+    });
+
+    test('isAvailable()이 false이면 요청하지 않고 쿨다운 타임스탬프도 기록하지 않는다', () async {
+      when(mockInAppReview.isAvailable()).thenAnswer((_) async => false);
+
+      for (int i = 0; i < 3; i++) {
+        await appReviewService.onReviewGenerated();
+      }
+
+      verifyNever(mockInAppReview.requestReview());
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getInt('review_last_prompt_timestamp'), isNull);
+    });
+
+    test('requestReview() 예외가 발생해도 호출자에게 전파되지 않는다', () async {
+      when(mockInAppReview.isAvailable()).thenAnswer((_) async => true);
+      when(mockInAppReview.requestReview()).thenThrow(Exception('store error'));
+
+      await expectLater(appReviewService.forceRequestReview(), completes);
+    });
   });
 }
