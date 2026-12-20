@@ -35,6 +35,7 @@ class _GenerateReviewUseCaseFake extends Mock implements GenerateReviewUseCase {
 class _FakeUsageTrackingService extends UsageTrackingService {
   final bool reached;
   final bool shouldThrow;
+  int incrementCalls = 0;
 
   _FakeUsageTrackingService({this.reached = false, this.shouldThrow = false})
     : super(RemoteConfigService());
@@ -43,6 +44,12 @@ class _FakeUsageTrackingService extends UsageTrackingService {
   Future<bool> hasReachedReviewLimit() async {
     if (shouldThrow) throw StateError('storage unavailable');
     return reached;
+  }
+
+  @override
+  Future<bool> incrementReviewCount() async {
+    incrementCalls++;
+    return true;
   }
 }
 
@@ -255,6 +262,70 @@ void main() {
     expect(container.read(reviewProvider).generatedReviews, isEmpty);
     expect(container.read(reviewProvider).isLoading, isFalse);
     container.dispose();
+  });
+
+  testWidgets('모델 오류 문자열은 실패로 거부하고 일반 문장 내 오류 단어는 정상 리뷰로 허용한다', (tester) async {
+    Future<void> runCase({
+      required List<String> reviews,
+      required bool expectSuccess,
+    }) async {
+      final adCompleter = Completer<bool>();
+      final usage = _FakeUsageTrackingService(reached: false);
+      final container = ProviderContainer(
+        overrides: [
+          generateReviewUseCaseProvider.overrideWithValue(
+            _GenerateReviewUseCaseFake(onCall: () async => reviews),
+          ),
+          usageTrackingServiceProvider.overrideWithValue(usage),
+          adServiceProvider.overrideWith(
+            (ref) => _CompleterAdService(adCompleter),
+          ),
+        ],
+      );
+      BuildContext? buildContext;
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) {
+                buildContext = context;
+                return const Scaffold(body: SizedBox.shrink());
+              },
+            ),
+          ),
+        ),
+      );
+
+      final notifier = container.read(reviewProvider.notifier);
+      notifier.setFoodName('치킨');
+      notifier.setDeliveryRating(5);
+      notifier.setTasteRating(5);
+      notifier.setPortionRating(5);
+      notifier.setPriceRating(5);
+
+      final genFuture = container
+          .read(reviewViewModelProvider.notifier)
+          .generateReviews(buildContext!);
+      await tester.pump();
+      adCompleter.complete(true);
+      await genFuture;
+      await tester.pumpAndSettle();
+
+      if (expectSuccess) {
+        expect(container.read(reviewProvider).generatedReviews, reviews);
+        expect(usage.incrementCalls, 1);
+      } else {
+        expect(container.read(reviewProvider).generatedReviews, isEmpty);
+        expect(usage.incrementCalls, 0);
+        expect(find.text('리뷰 생성에 실패했습니다. 다시 시도해주세요.'), findsOneWidget);
+      }
+      container.dispose();
+    }
+
+    await runCase(reviews: ['오류: 이미지를 처리할 수 없습니다.'], expectSuccess: false);
+    await runCase(reviews: ['주문 오류 없이 따뜻하고 바삭하게 잘 왔어요!'], expectSuccess: true);
   });
 }
 

@@ -65,7 +65,15 @@ async function loadJwks(fetcher, { forceRefresh = false } = {}) {
     return { jwks: cachedJwks, fromCache: true };
   }
   if (useCache && inFlightJwksPromise) {
-    return { jwks: await inFlightJwksPromise, fromCache: false };
+    try {
+      return { jwks: await inFlightJwksPromise, fromCache: false };
+    } catch (error) {
+      if (!forceRefresh && cachedJwks && Date.now() - cachedJwksFetchedAt < STALE_JWKS_GRACE_MS) {
+        console.warn(JSON.stringify({ event: "app_check_jwks_stale_fallback", detail: error.message }));
+        return { jwks: cachedJwks, fromCache: true };
+      }
+      throw error;
+    }
   }
   if (useCache && forceRefresh && cachedJwks) {
     lastJwksRefreshAt = now;

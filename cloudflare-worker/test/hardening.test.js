@@ -778,10 +778,15 @@ test("App Check falls back to stale JWKS on routine refresh failure and returns 
   // Prime JWKS cache
   assert.equal((await verifyFirebaseAppCheckToken(token, env)).sub, "1:123456789:android:abc");
 
-  // Expire TTL and fail upstream -> stale JWKS fallback still verifies valid token
+  // Expire TTL and fail upstream -> concurrent callers both get stale JWKS fallback
   nowMs += 130_000;
   shouldFail = true;
-  assert.equal((await verifyFirebaseAppCheckToken(token, env)).sub, "1:123456789:android:abc");
+  const concurrentResults = await Promise.all([
+    verifyFirebaseAppCheckToken(token, env),
+    verifyFirebaseAppCheckToken(token, env),
+  ]);
+  assert.equal(concurrentResults[0].sub, "1:123456789:android:abc");
+  assert.equal(concurrentResults[1].sub, "1:123456789:android:abc");
 
   // Cold cache with unreachable JWKS returns 503 in enforce mode
   resetAppCheckJwksCacheForTesting();

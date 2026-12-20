@@ -478,5 +478,44 @@ void main() {
         equals('refreshed_after_401'),
       );
     });
+
+    test('이미 무효화된 failedToken의 중복 401 무효화는 진행 중인 리프레시 캐싱을 방해하지 않는다', () async {
+      AuthService.setMockToken(
+        accessToken: 'stale_token',
+        refreshToken: 'valid_refresh',
+        expiry: DateTime.now().add(const Duration(hours: 1)),
+      );
+
+      final refreshCompleter = Completer<http.Response>();
+      int refreshCalls = 0;
+      AuthService.mockClient = MockClient((request) {
+        refreshCalls++;
+        return refreshCompleter.future;
+      });
+
+      // 첫 번째 401 무효화 후 리프레시 시작
+      await AuthService.invalidateAccessToken(failedToken: 'stale_token');
+      final refreshFuture = AuthService.getValidAccessToken();
+      await Future<void>.delayed(Duration.zero);
+
+      // 리프레시 진행 중 동일 failedToken에 대한 두 번째 401 무효화 도착 (멱등 무시)
+      await AuthService.invalidateAccessToken(failedToken: 'stale_token');
+
+      refreshCompleter.complete(
+        http.Response(
+          jsonEncode({'accessToken': 'fresh_after_dup_401', 'expiresIn': 3600}),
+          200,
+          headers: {'content-type': 'application/json'},
+        ),
+      );
+
+      expect(await refreshFuture, equals('fresh_after_dup_401'));
+      // 새 토큰이 정상 캐싱되어 재호출 시 네트워크 리프레시가 추가 발생하지 않아야 함
+      expect(
+        await AuthService.getValidAccessToken(),
+        equals('fresh_after_dup_401'),
+      );
+      expect(refreshCalls, equals(1));
+    });
   });
 }

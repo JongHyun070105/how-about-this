@@ -323,9 +323,7 @@ class AuthService {
 
   /// 401 응답 등으로 거부된 액세스 토큰만 무효화 (리프레시 토큰은 보존하여 재발급 허용)
   static Future<void> invalidateAccessToken({String? failedToken}) async {
-    if (failedToken != null &&
-        _cachedAccessToken != null &&
-        _cachedAccessToken != failedToken) {
+    if (failedToken != null && _cachedAccessToken != failedToken) {
       return;
     }
     _authGeneration++;
