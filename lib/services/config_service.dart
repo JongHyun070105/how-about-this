@@ -29,6 +29,8 @@ class ConfigService {
   static Map<String, dynamic>? _cachedConfig;
   static int? _cachedConfigTimeMs;
   static SharedPreferences? _prefs;
+  static Future<Map<String, dynamic>>? _inFlightRequest;
+  static int _cacheGeneration = 0;
 
   // 기본 Clarity ID (서버에서 가져오기 전 폴백)
   static const String _defaultClarityId = 'sy9cat27ff';
@@ -41,21 +43,37 @@ class ConfigService {
   }
 
   /// AdMob 설정 가져오기
-  static Future<Map<String, dynamic>> getAdMobConfig() async {
-    try {
-      // 캐시된 설정 확인
-      final cachedConfig = _cachedConfig;
-      final cachedConfigTime = _cachedConfigTimeMs;
-      if (cachedConfig != null && cachedConfigTime != null) {
-        final cacheAge = _nowMs() - cachedConfigTime;
-        if (cacheAge >= 0 && cacheAge < _cacheExpiry.inMilliseconds) {
-          LoggerService.d('Using cached AdMob config');
-          return cachedConfig;
-        }
-        _cachedConfig = null;
-        _cachedConfigTimeMs = null;
+  static Future<Map<String, dynamic>> getAdMobConfig() {
+    // 캐시된 설정 확인
+    final cachedConfig = _cachedConfig;
+    final cachedConfigTime = _cachedConfigTimeMs;
+    if (cachedConfig != null && cachedConfigTime != null) {
+      final cacheAge = _nowMs() - cachedConfigTime;
+      if (cacheAge >= 0 && cacheAge < _cacheExpiry.inMilliseconds) {
+        LoggerService.d('Using cached AdMob config');
+        return Future.value(cachedConfig);
       }
+      _cachedConfig = null;
+      _cachedConfigTimeMs = null;
+    }
 
+    final existing = _inFlightRequest;
+    if (existing != null) {
+      return existing;
+    }
+
+    final generation = _cacheGeneration;
+    final request = _loadAdMobConfig(generation);
+    _inFlightRequest = request;
+    return request.whenComplete(() {
+      if (identical(_inFlightRequest, request)) {
+        _inFlightRequest = null;
+      }
+    });
+  }
+
+  static Future<Map<String, dynamic>> _loadAdMobConfig(int generation) async {
+    try {
       // 로컬 캐시 확인
       final prefs = await _getPrefs();
       final cachedData = prefs.getString(_cacheKey);
@@ -67,10 +85,12 @@ class ConfigService {
           final decodedCache = _decodeConfigMap(cachedData);
           // firebase 블록이 없다면 구버전/손상 캐시이므로 무시하고 다시 가져옴
           if (decodedCache != null && decodedCache['firebase'] != null) {
-            _cachedConfig = decodedCache;
-            _cachedConfigTimeMs = cachedTime;
+            if (generation == _cacheGeneration) {
+              _cachedConfig = decodedCache;
+              _cachedConfigTimeMs = cachedTime;
+            }
             LoggerService.i('Loaded AdMob config from local cache');
-            return _cachedConfig!;
+            return decodedCache;
           } else {
             LoggerService.w(
               'Cache ignored: invalid or missing firebase config',
@@ -89,13 +109,17 @@ class ConfigService {
         final responseBody = utf8.decode(response.bodyBytes);
         final config = _decodeConfigMap(responseBody);
         if (config != null) {
-          // 캐시 저장
-          final fetchedAt = _nowMs();
-          await prefs.setString(_cacheKey, responseBody);
-          await prefs.setInt(_cacheTimeKey, fetchedAt);
+          // 캐시 저장 (clearCache 이후 도착한 이전 응답은 캐시하지 않음)
+          if (generation == _cacheGeneration) {
+            final fetchedAt = _nowMs();
+            await prefs.setString(_cacheKey, responseBody);
+            await prefs.setInt(_cacheTimeKey, fetchedAt);
 
-          _cachedConfig = config;
-          _cachedConfigTimeMs = fetchedAt;
+            if (generation == _cacheGeneration) {
+              _cachedConfig = config;
+              _cachedConfigTimeMs = fetchedAt;
+            }
+          }
           LoggerService.d('AdMob config fetched and cached');
           return config;
         }
@@ -247,12 +271,14 @@ class ConfigService {
 
   /// 캐시 클리어
   static Future<void> clearCache() async {
+    _cacheGeneration++;
+    _cachedConfig = null;
+    _cachedConfigTimeMs = null;
+    _inFlightRequest = null;
     try {
       final prefs = await _getPrefs();
       await prefs.remove(_cacheKey);
       await prefs.remove(_cacheTimeKey);
-      _cachedConfig = null;
-      _cachedConfigTimeMs = null;
       LoggerService.d('ConfigService cache cleared');
     } catch (e, stack) {
       LoggerService.e('Error clearing config cache: $e', e, stack);
@@ -262,8 +288,10 @@ class ConfigService {
   /// 테스트 환경에서 인메모리 캐시 및 Preferences 객체를 리셋하기 위한 헬퍼
   @visibleForTesting
   static void resetInMemoryCache() {
+    _cacheGeneration++;
     _cachedConfig = null;
     _cachedConfigTimeMs = null;
+    _inFlightRequest = null;
     _prefs = null;
   }
 }

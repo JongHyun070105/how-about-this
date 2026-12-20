@@ -27,13 +27,9 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final reviewState = ref.read(reviewProvider);
-      setState(() {
-        _cachedReviews = List<String>.from(reviewState.generatedReviews);
-      });
-    });
+    _cachedReviews = List<String>.from(
+      ref.read(reviewProvider).generatedReviews,
+    );
   }
 
   @override
@@ -46,11 +42,6 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
   Widget build(BuildContext context) {
     final responsive = Responsive(context);
     final textTheme = Theme.of(context).textTheme;
-
-    if (_cachedReviews.isEmpty) {
-      final reviewState = ref.watch(reviewProvider);
-      _cachedReviews = List<String>.from(reviewState.generatedReviews);
-    }
 
     return PopScope(
       canPop: false,
@@ -185,7 +176,7 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
                 fontWeight: FontWeight.bold,
                 fontFamily: 'Do Hyeon',
                 fontSize: responsive.titleFontSize(),
-                color: Colors.grey[800],
+                color: textTheme.titleLarge?.color,
               ),
             ),
           ),
@@ -230,12 +221,17 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
               isSelected: isSelected,
               responsive: responsive,
               textTheme: textTheme,
-              onTap: () => setState(() {
-                unawaited(HapticFeedback.lightImpact());
-                selectedReviewIndex = isSelected ? null : index;
-              }),
-              onEdit: () =>
-                  _showEditReviewDialog(context, index, _cachedReviews[index]),
+              onTap: () {
+                if (_isSaving) return;
+                setState(() {
+                  unawaited(HapticFeedback.lightImpact());
+                  selectedReviewIndex = isSelected ? null : index;
+                });
+              },
+              onEdit: () {
+                if (_isSaving) return;
+                _showEditReviewDialog(context, index, _cachedReviews[index]);
+              },
             ),
           );
         },

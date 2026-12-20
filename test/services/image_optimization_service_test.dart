@@ -43,6 +43,19 @@ void main() {
     expect(decoded.height, 800);
   });
 
+  test('optimizeUploadedImageBytes resizes large square images', () async {
+    final image = img.Image(width: 1000, height: 1000);
+    final bytes = Uint8List.fromList(img.encodeJpg(image));
+
+    final optimized = await optimizeUploadedImageBytes(bytes);
+
+    expect(optimized, isNotNull);
+    final decoded = img.decodeImage(optimized!);
+    expect(decoded, isNotNull);
+    expect(decoded!.width, 800);
+    expect(decoded.height, 800);
+  });
+
   test(
     'optimizeUploadedImageBytes returns null for invalid image bytes',
     () async {

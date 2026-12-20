@@ -292,7 +292,7 @@ void main() {
         throw http.ClientException('Timeout');
       });
 
-      expect(
+      await expectLater(
         () => AuthService.getValidAccessToken(),
         throwsA(isA<AuthException>()),
       );
@@ -302,10 +302,22 @@ void main() {
       '동시에 여러 getValidAccessToken() 호출 시 단 한 번만 네트워크 요청을 수행해야 함 (Single In-Flight)',
       () async {
         int requestCount = 0;
-        AuthService.mockClient = MockClient((request) async {
+        final completer = Completer<http.Response>();
+        AuthService.mockClient = MockClient((request) {
           requestCount++;
-          await Future.delayed(const Duration(milliseconds: 50));
-          return http.Response(
+          return completer.future;
+        });
+
+        final futures = [
+          AuthService.getValidAccessToken(),
+          AuthService.getValidAccessToken(),
+          AuthService.getValidAccessToken(),
+        ];
+        await Future<void>.delayed(Duration.zero);
+        expect(requestCount, equals(1));
+
+        completer.complete(
+          http.Response(
             jsonEncode({
               'accessToken': 'concurrent_token',
               'refreshToken': 'concurrent_refresh',
@@ -313,14 +325,10 @@ void main() {
             }),
             200,
             headers: {'content-type': 'application/json'},
-          );
-        });
+          ),
+        );
 
-        final results = await Future.wait([
-          AuthService.getValidAccessToken(),
-          AuthService.getValidAccessToken(),
-          AuthService.getValidAccessToken(),
-        ]);
+        final results = await Future.wait(futures);
 
         expect(requestCount, equals(1));
         expect(results[0], equals('concurrent_token'));
@@ -338,31 +346,36 @@ void main() {
 
       int refreshCalls = 0;
       int tokenCalls = 0;
+      final tokenStarted = Completer<void>();
+      final tokenCompleter = Completer<http.Response>();
       AuthService.mockClient = MockClient((request) async {
         if (request.url.path.endsWith('/api/auth/refresh')) {
           refreshCalls++;
-          await Future.delayed(const Duration(milliseconds: 20));
           return http.Response('{"error":"invalid refresh"}', 401);
         }
         if (request.url.path.endsWith('/api/auth/token')) {
           tokenCalls++;
-          await Future.delayed(const Duration(milliseconds: 40));
-          return http.Response(
-            jsonEncode({
-              'accessToken': 'reissued_token',
-              'refreshToken': 'reissued_refresh',
-              'expiresIn': 3600,
-            }),
-            200,
-            headers: {'content-type': 'application/json'},
-          );
+          if (!tokenStarted.isCompleted) tokenStarted.complete();
+          return tokenCompleter.future;
         }
         return http.Response('Not Found', 404);
       });
 
       final first = AuthService.getValidAccessToken();
-      await Future.delayed(const Duration(milliseconds: 30));
+      await tokenStarted.future;
       final second = AuthService.getValidAccessToken();
+
+      tokenCompleter.complete(
+        http.Response(
+          jsonEncode({
+            'accessToken': 'reissued_token',
+            'refreshToken': 'reissued_refresh',
+            'expiresIn': 3600,
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        ),
+      );
 
       final results = await Future.wait([first, second]);
       expect(refreshCalls, equals(1));
@@ -381,6 +394,7 @@ void main() {
           key: 'token_expiry',
           value: DateTime.now().toIso8601String(),
         );
+        await fakeStorage.write(key: 'device_id', value: 'preserved_device_id');
 
         // 임의 캐싱 세팅
         AuthService.setMockToken(
@@ -395,8 +409,7 @@ void main() {
         expect(await fakeStorage.read(key: 'refresh_token'), isNull);
         expect(await fakeStorage.read(key: 'token_expiry'), isNull);
 
-        // deviceId는 삭제되지 않고 그대로 유지되어야 함
-        await fakeStorage.write(key: 'device_id', value: 'preserved_device_id');
+        // deviceId는 logout() 이후에도 삭제되지 않고 그대로 유지되어야 함
         expect(
           await fakeStorage.read(key: 'device_id'),
           equals('preserved_device_id'),
@@ -464,6 +477,45 @@ void main() {
         await AuthService.getValidAccessToken(),
         equals('refreshed_after_401'),
       );
+    });
+
+    test('이미 무효화된 failedToken의 중복 401 무효화는 진행 중인 리프레시 캐싱을 방해하지 않는다', () async {
+      AuthService.setMockToken(
+        accessToken: 'stale_token',
+        refreshToken: 'valid_refresh',
+        expiry: DateTime.now().add(const Duration(hours: 1)),
+      );
+
+      final refreshCompleter = Completer<http.Response>();
+      int refreshCalls = 0;
+      AuthService.mockClient = MockClient((request) {
+        refreshCalls++;
+        return refreshCompleter.future;
+      });
+
+      // 첫 번째 401 무효화 후 리프레시 시작
+      await AuthService.invalidateAccessToken(failedToken: 'stale_token');
+      final refreshFuture = AuthService.getValidAccessToken();
+      await Future<void>.delayed(Duration.zero);
+
+      // 리프레시 진행 중 동일 failedToken에 대한 두 번째 401 무효화 도착 (멱등 무시)
+      await AuthService.invalidateAccessToken(failedToken: 'stale_token');
+
+      refreshCompleter.complete(
+        http.Response(
+          jsonEncode({'accessToken': 'fresh_after_dup_401', 'expiresIn': 3600}),
+          200,
+          headers: {'content-type': 'application/json'},
+        ),
+      );
+
+      expect(await refreshFuture, equals('fresh_after_dup_401'));
+      // 새 토큰이 정상 캐싱되어 재호출 시 네트워크 리프레시가 추가 발생하지 않아야 함
+      expect(
+        await AuthService.getValidAccessToken(),
+        equals('fresh_after_dup_401'),
+      );
+      expect(refreshCalls, equals(1));
     });
   });
 }

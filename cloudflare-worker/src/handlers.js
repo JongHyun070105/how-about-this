@@ -30,7 +30,9 @@ const KAKAO_CATEGORY_CODES = new Set([
 export async function handleTokenGeneration(request, env) {
   const appCheck = await assessAppCheckRequest(request, env);
   if (!appCheck.accepted) {
-    return jsonResponse({ error: "Valid app attestation required" }, 401, CORS_HEADERS);
+    const status = appCheck.status || 401;
+    const message = status === 503 ? "App attestation service unavailable" : "Valid app attestation required";
+    return jsonResponse({ error: message }, status, CORS_HEADERS);
   }
   let tokenRequest;
   try {
@@ -60,7 +62,9 @@ export async function handleTokenGeneration(request, env) {
 export async function handleTokenRefresh(request, env) {
   const appCheck = await assessAppCheckRequest(request, env);
   if (!appCheck.accepted) {
-    return jsonResponse({ error: "Valid app attestation required" }, 401, CORS_HEADERS);
+    const status = appCheck.status || 401;
+    const message = status === 503 ? "App attestation service unavailable" : "Valid app attestation required";
+    return jsonResponse({ error: message }, status, CORS_HEADERS);
   }
   let refreshToken;
   try {
@@ -122,6 +126,9 @@ export async function handleGeminiProxy(request, env) {
   } catch (error) {
     return jsonResponse({ error: error.message === "Token expired" ? "Token expired" : "Invalid token", message: error.message === "Token expired" ? "Please refresh your token" : "Authentication failed" }, 401, CORS_HEADERS);
   }
+  if (!user.deviceHash) {
+    return jsonResponse({ error: "Invalid token payload", message: "Token missing required information" }, 401, CORS_HEADERS);
+  }
   const deviceLimited = await enforceDeviceRateLimit(env, user, DEVICE_AI_RATE_LIMIT);
   if (deviceLimited) return deviceLimited;
 
@@ -162,14 +169,23 @@ export async function handleKakaoLocalProxy(request, env, ctx) {
   if (deviceLimited) return deviceLimited;
   
   const url = new URL(request.url);
-  const query = url.searchParams.get("query");
-  const x = url.searchParams.get("x");
-  const y = url.searchParams.get("y");
-  const radius = url.searchParams.get("radius") || "1000";
-  const page = url.searchParams.get("page") || "1";
-  const size = url.searchParams.get("size") || "15";
+  const rawQuery = url.searchParams.get("query");
+  const rawX = url.searchParams.get("x");
+  const rawY = url.searchParams.get("y");
+  const rawRadius = url.searchParams.get("radius");
+  const rawPage = url.searchParams.get("page");
+  const rawSize = url.searchParams.get("size");
   const categoryGroupCode = url.searchParams.get("category_group_code");
+
+  const query = rawQuery?.trim() ?? "";
+  const x = rawX?.trim() ?? "";
+  const y = rawY?.trim() ?? "";
+  const radius = rawRadius === null ? "1000" : rawRadius.trim();
+  const page = rawPage === null ? "1" : rawPage.trim();
+  const size = rawSize === null ? "15" : rawSize.trim();
+
   if (!query || !x || !y) return jsonResponse({ error: "Missing required parameters", message: "query, x (longitude), and y (latitude) are required" }, 400, CORS_HEADERS);
+  if (!radius || !page || !size) return jsonResponse({ error: "Invalid parameters", message: "Parameter values out of allowed range" }, 400, CORS_HEADERS);
 
   const numX = Number(x);
   const numY = Number(y);
@@ -183,7 +199,7 @@ export async function handleKakaoLocalProxy(request, env, ctx) {
     !Number.isFinite(numY) || numY < -90 || numY > 90 ||
     !Number.isInteger(numRadius) || numRadius < 1 || numRadius > 20000 ||
     !Number.isInteger(numPage) || numPage < 1 || numPage > 45 ||
-    !Number.isInteger(numSize) || numSize < 1 || numSize > 45 ||
+    !Number.isInteger(numSize) || numSize < 1 || numSize > 15 ||
     (categoryGroupCode !== null && !KAKAO_CATEGORY_CODES.has(categoryGroupCode))
   ) {
     return jsonResponse({ error: "Invalid parameters", message: "Parameter values out of allowed range" }, 400, CORS_HEADERS);
@@ -220,7 +236,9 @@ export async function handleKakaoLocalProxy(request, env, ctx) {
       signal: AbortSignal.timeout(UPSTREAM_FETCH_TIMEOUT_MS),
     });
     if (!response.ok) {
-      return jsonResponse({ error: "Kakao API error", status: response.status }, response.status, CORS_HEADERS);
+      await response.body?.cancel();
+      const clientStatus = response.status === 401 || response.status === 403 ? 502 : response.status;
+      return jsonResponse({ error: "Kakao API error", status: clientStatus }, clientStatus, CORS_HEADERS);
     }
     const data = await response.json();
     const responseToCache = new Response(JSON.stringify(data), { headers: { ...CORS_HEADERS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=86400" } });
@@ -244,11 +262,14 @@ export async function handleWeatherProxy(request, env, ctx) {
   } catch (error) {
     return jsonResponse({ error: error.message === "Token expired" ? "Token expired" : "Invalid token", message: error.message === "Token expired" ? "Please refresh your token" : "Token verification failed" }, 401, CORS_HEADERS);
   }
+  if (!user.deviceHash) {
+    return jsonResponse({ error: "Invalid token payload", message: "Token missing required information" }, 401, CORS_HEADERS);
+  }
   const deviceLimited = await enforceDeviceRateLimit(env, user, DEVICE_API_RATE_LIMIT);
   if (deviceLimited) return deviceLimited;
   const url = new URL(request.url);
-  const lat = url.searchParams.get("lat");
-  const lon = url.searchParams.get("lon");
+  const lat = url.searchParams.get("lat")?.trim() ?? "";
+  const lon = url.searchParams.get("lon")?.trim() ?? "";
   if (!lat || !lon) return jsonResponse({ error: "Missing parameters", message: "lat and lon are required" }, 400, CORS_HEADERS);
 
   const numLat = Number(lat);
@@ -282,7 +303,9 @@ export async function handleWeatherProxy(request, env, ctx) {
       signal: AbortSignal.timeout(UPSTREAM_FETCH_TIMEOUT_MS),
     });
     if (!response.ok) {
-      return jsonResponse({ error: "Weather API error" }, response.status, CORS_HEADERS);
+      await response.body?.cancel();
+      const clientStatus = response.status === 401 || response.status === 403 ? 502 : response.status;
+      return jsonResponse({ error: "Weather API error" }, clientStatus, CORS_HEADERS);
     }
     const data = await response.json();
     const responseToCache = new Response(JSON.stringify(data), { headers: { ...CORS_HEADERS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=1800" } });
@@ -310,13 +333,19 @@ export async function handleServerTime(request, env) {
   const authHeader = request.headers.get("Authorization");
   if (!authHeader || !authHeader.startsWith("Bearer ")) return jsonResponse({ error: "No valid token provided", message: "Authorization header with Bearer token is required" }, 401, CORS_HEADERS);
   const token = authHeader.substring(7);
+  let user;
   try {
-    await verifyJWT(token, env.JWT_SECRET, { expectedType: "access" });
-    const now = new Date();
-    return jsonResponse({ serverTime: now.toISOString(), timestamp: now.getTime(), timezone: "UTC" }, 200, CORS_HEADERS);
+    user = await verifyJWT(token, env.JWT_SECRET, { expectedType: "access" });
   } catch (error) {
     return jsonResponse({ error: error.message === "Token expired" ? "Token expired" : "Invalid token", message: error.message === "Token expired" ? "Please refresh your token" : "Authentication failed" }, 401, CORS_HEADERS);
   }
+  if (!user.deviceHash) {
+    return jsonResponse({ error: "Invalid token payload", message: "Token missing required information" }, 401, CORS_HEADERS);
+  }
+  const deviceLimited = await enforceDeviceRateLimit(env, user, DEVICE_API_RATE_LIMIT);
+  if (deviceLimited) return deviceLimited;
+  const now = new Date();
+  return jsonResponse({ serverTime: now.toISOString(), timestamp: now.getTime(), timezone: "UTC" }, 200, CORS_HEADERS);
 }
 
 export async function handleFoodInsight(request, env, ctx) {
@@ -352,13 +381,16 @@ export async function handleFoodInsight(request, env, ctx) {
     const prompt = buildInsightPrompt({ categoryFrequency, topFoods, totalReviews, weeklyCount, streak });
     const id = env.GEMINI_PROXY_V2.idFromName("US_PROXY");
     const stub = env.GEMINI_PROXY_V2.get(id, { locationHint: "wnam" });
-    const geminiRequest = new Request(request.url, {
+    const geminiRequest = new Request("https://gemini-proxy.internal/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ endpoint: "generateContent", requestBody: { contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.8, maxOutputTokens: 300 } } }),
     });
     const geminiResponse = await stub.fetch(geminiRequest);
-    if (!geminiResponse.ok) return jsonResponse({ error: "AI insight generation failed" }, 502, CORS_HEADERS);
+    if (!geminiResponse.ok) {
+      await geminiResponse.body?.cancel();
+      return jsonResponse({ error: "AI insight generation failed" }, 502, CORS_HEADERS);
+    }
     
     const geminiData = await geminiResponse.json();
     const insightText = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || null;

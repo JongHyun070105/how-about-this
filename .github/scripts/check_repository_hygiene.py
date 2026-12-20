@@ -9,10 +9,18 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-GENERATED_PATH = re.compile(r"(^|/)(build|\.dart_tool|node_modules)/")
+GENERATED_PATH = re.compile(
+    r"(^|/)(build|\.dart_tool|node_modules|\.wrangler|coverage|__pycache__)/"
+    r"|(^|/)\.DS_Store$"
+    r"|\.(aab|apk|jks)$"
+    r"|(^|/)(key\.properties|service_account\.json)$"
+)
 ACTION_USE = re.compile(r"\buses:\s*([^\s#]+)")
 COMMIT_PIN = re.compile(r"^[^@]+@[0-9a-f]{40}$")
-LOCAL_PATH_FIXTURES = {"test/utils/error_message_separation_test.dart"}
+LOCAL_PATH_FIXTURES = {
+    "test/utils/error_message_separation_test.dart",
+    "test/services/crash_reporting_service_test.dart",
+}
 
 
 def tracked_files() -> list[str]:
@@ -33,14 +41,14 @@ def main() -> int:
     generated = [path for path in files if GENERATED_PATH.search(path)]
     failures.extend(f"tracked generated path: {path}" for path in generated)
 
-    home_prefix = "/" + "Users/"
+    home_prefixes = ("/" + "Users/", "/" + "home/")
     for path in files:
         file_path = ROOT / path
         try:
             text = file_path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        if home_prefix in text and path not in LOCAL_PATH_FIXTURES:
+        if any(prefix in text for prefix in home_prefixes) and path not in LOCAL_PATH_FIXTURES:
             failures.append(f"developer-local absolute path: {path}")
 
     workflows_dir = ROOT / ".github/workflows"
@@ -48,7 +56,7 @@ def main() -> int:
         [*workflows_dir.glob("*.yml"), *workflows_dir.glob("*.yaml")]
     )
     for workflow in workflow_files:
-        for line_number, line in enumerate(workflow.read_text().splitlines(), 1):
+        for line_number, line in enumerate(workflow.read_text(encoding="utf-8").splitlines(), 1):
             if line.lstrip().startswith("#"):
                 continue
             match = ACTION_USE.search(line)

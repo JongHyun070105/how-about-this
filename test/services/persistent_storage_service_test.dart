@@ -11,6 +11,7 @@ void main() {
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('persistent_storage_test_');
+    PersistentStorageService.resetCacheForTesting();
     PersistentStorageService.cacheEnabled = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -26,6 +27,7 @@ void main() {
   });
 
   tearDown(() async {
+    PersistentStorageService.resetCacheForTesting();
     PersistentStorageService.cacheEnabled = true;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -70,6 +72,43 @@ void main() {
       await storage.clearFile(fileName);
       expect(await storage.getValue<int>(fileName, 'keep'), isNull);
       expect(await File('${tempDir.path}/$fileName').exists(), isFalse);
+    });
+
+    test('캐시 활성화 시 읽기 캐시, 무효화, 타입 불일치, 빈 setValues가 정상 동작한다', () async {
+      PersistentStorageService.cacheEnabled = true;
+      const fileName = 'cached_prefs.json';
+
+      await storage.setValues(fileName, {});
+      expect(await File('${tempDir.path}/$fileName').exists(), isFalse);
+
+      await storage.setValues(fileName, {'count': 42, 'name': '김치찌개'});
+      expect(await storage.getValue<int>(fileName, 'count'), 42);
+      expect(await storage.getValue<String>(fileName, 'count'), isNull);
+      expect(await storage.getValue<String>(fileName, 'name'), '김치찌개');
+
+      await storage.removeValue(fileName, 'name');
+      expect(await storage.getValue<String>(fileName, 'name'), isNull);
+
+      await storage.clearFile(fileName);
+      expect(await storage.getValue<int>(fileName, 'count'), isNull);
+    });
+
+    test('손상된 JSON 읽기 실패 시 메모리 캐시를 빈 맵으로 오염시키지 않는다', () async {
+      PersistentStorageService.cacheEnabled = true;
+      const fileName = 'corrupt_recovery.json';
+      final file = File('${tempDir.path}/$fileName');
+
+      await file.writeAsString('{invalid-json');
+      expect(await storage.getValue<int>(fileName, 'saved'), isNull);
+
+      // 파일이 정상 복구되면 오염되지 않은 캐시 덕분에 디스크에서 다시 읽어야 함
+      await file.writeAsString('{"saved": 99}');
+      expect(await storage.getValue<int>(fileName, 'saved'), 99);
+
+      // Map이 아닌 JSON 배열도 크래시 없이 빈 값으로 처리
+      await storage.clearFile(fileName);
+      await file.writeAsString('[1, 2, 3]');
+      expect(await storage.getValue<int>(fileName, 'saved'), isNull);
     });
   });
 }

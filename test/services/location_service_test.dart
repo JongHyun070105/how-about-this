@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:review_ai/data/models/location_models.dart';
@@ -166,6 +167,40 @@ void main() {
         throwsA(isA<LocationException>()),
       );
     });
+
+    test(
+      '동시 getCurrentLocation 호출은 단일 GPS 조회를 공유하고 clearLocationCache 이후 stale 위치를 캐시하지 않는다',
+      () async {
+        LocationService.mockCheckPermission = () async =>
+            LocationPermission.whileInUse;
+        LocationService.mockIsLocationServiceEnabled = () async => true;
+
+        final completer = Completer<Position>();
+        var gpsCalls = 0;
+        LocationService.mockGetCurrentPosition = (accuracy, timeout) {
+          gpsCalls++;
+          if (gpsCalls == 1) return completer.future;
+          return Future.value(
+            createMockPosition(latitude: 35.1, longitude: 129.0),
+          );
+        };
+
+        final first = locationService.getCurrentLocation();
+        final second = locationService.getCurrentLocation();
+        await Future<void>.delayed(Duration.zero);
+        expect(gpsCalls, 1);
+
+        locationService.clearLocationCache();
+        completer.complete(
+          createMockPosition(latitude: 37.5, longitude: 127.0),
+        );
+        await Future.wait([first, second]);
+
+        final fresh = await locationService.getCurrentLocation();
+        expect(fresh?.latitude, 35.1);
+        expect(gpsCalls, 2);
+      },
+    );
   });
 
   group('LocationService - 기타 유틸 메소드 및 설정 이동 테스트', () {

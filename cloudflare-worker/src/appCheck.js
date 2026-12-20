@@ -1,18 +1,31 @@
 const APP_CHECK_JWKS_URL = "https://firebaseappcheck.googleapis.com/v1/jwks";
 const DEFAULT_JWKS_TTL_MS = 6 * 60 * 60 * 1000;
+const MIN_JWKS_TTL_MS = 60 * 1000;
+const MAX_JWKS_TTL_MS = 24 * 60 * 60 * 1000;
+const STALE_JWKS_GRACE_MS = 24 * 60 * 60 * 1000;
 const JWKS_REFRESH_COOLDOWN_MS = 60 * 1000;
 const JWKS_FETCH_TIMEOUT_MS = 10_000;
+const MAX_APP_CHECK_TOKEN_LENGTH = 4096;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+export class AppCheckUnavailableError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "AppCheckUnavailableError";
+  }
+}
+
 let cachedJwks;
 let cachedJwksExpiresAt = 0;
+let cachedJwksFetchedAt = 0;
 let lastJwksRefreshAt = 0;
 let inFlightJwksPromise;
 
 export function resetAppCheckJwksCacheForTesting() {
   cachedJwks = undefined;
   cachedJwksExpiresAt = 0;
+  cachedJwksFetchedAt = 0;
   lastJwksRefreshAt = 0;
   inFlightJwksPromise = undefined;
 }
@@ -37,7 +50,9 @@ function decodeJsonPart(value) {
 function cacheTtl(response) {
   const cacheControl = response.headers.get("Cache-Control") || "";
   const match = cacheControl.match(/max-age=(\d+)/i);
-  return match ? Number(match[1]) * 1000 : DEFAULT_JWKS_TTL_MS;
+  if (!match) return DEFAULT_JWKS_TTL_MS;
+  const ttlMs = Number(match[1]) * 1000;
+  return Math.min(Math.max(ttlMs, MIN_JWKS_TTL_MS), MAX_JWKS_TTL_MS);
 }
 
 async function loadJwks(fetcher, { forceRefresh = false } = {}) {
@@ -50,24 +65,46 @@ async function loadJwks(fetcher, { forceRefresh = false } = {}) {
     return { jwks: cachedJwks, fromCache: true };
   }
   if (useCache && inFlightJwksPromise) {
-    return { jwks: await inFlightJwksPromise, fromCache: false };
+    try {
+      return { jwks: await inFlightJwksPromise, fromCache: false };
+    } catch (error) {
+      if (!forceRefresh && cachedJwks && Date.now() - cachedJwksFetchedAt < STALE_JWKS_GRACE_MS) {
+        console.warn(JSON.stringify({ event: "app_check_jwks_stale_fallback", detail: error.message }));
+        return { jwks: cachedJwks, fromCache: true };
+      }
+      throw error;
+    }
   }
   if (useCache && forceRefresh && cachedJwks) {
     lastJwksRefreshAt = now;
   }
 
   const fetchPromise = (async () => {
-    const response = await fetcher(APP_CHECK_JWKS_URL, {
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(JWKS_FETCH_TIMEOUT_MS),
-    });
-    if (!response.ok) throw new Error("App Check keys unavailable");
-    const jwks = await response.json();
-    if (!Array.isArray(jwks?.keys)) throw new Error("Invalid App Check keys");
+    let response;
+    try {
+      response = await fetcher(APP_CHECK_JWKS_URL, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(JWKS_FETCH_TIMEOUT_MS),
+      });
+    } catch {
+      throw new AppCheckUnavailableError("App Check keys unavailable");
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new AppCheckUnavailableError("App Check keys unavailable");
+    }
+    let jwks;
+    try {
+      jwks = await response.json();
+    } catch {
+      throw new AppCheckUnavailableError("Invalid App Check keys");
+    }
+    if (!Array.isArray(jwks?.keys)) throw new AppCheckUnavailableError("Invalid App Check keys");
 
     if (useCache) {
       const refreshedAt = Date.now();
       cachedJwks = jwks;
+      cachedJwksFetchedAt = refreshedAt;
       cachedJwksExpiresAt = refreshedAt + cacheTtl(response);
       lastJwksRefreshAt = refreshedAt;
     }
@@ -79,6 +116,12 @@ async function loadJwks(fetcher, { forceRefresh = false } = {}) {
   }
   try {
     return { jwks: await fetchPromise, fromCache: false };
+  } catch (error) {
+    if (useCache && !forceRefresh && cachedJwks && now - cachedJwksFetchedAt < STALE_JWKS_GRACE_MS) {
+      console.warn(JSON.stringify({ event: "app_check_jwks_stale_fallback", detail: error.message }));
+      return { jwks: cachedJwks, fromCache: true };
+    }
+    throw error;
   } finally {
     if (useCache && inFlightJwksPromise === fetchPromise) {
       inFlightJwksPromise = undefined;
@@ -96,8 +139,11 @@ export async function verifyFirebaseAppCheckToken(token, env, fetcher = globalTh
     throw new Error("App Check configuration missing");
   }
 
-  const parts = token?.split(".");
-  if (parts?.length !== 3) throw new Error("Invalid App Check token");
+  if (typeof token !== "string" || token.length === 0 || token.length > MAX_APP_CHECK_TOKEN_LENGTH) {
+    throw new Error("Invalid App Check token");
+  }
+  const parts = token.split(".");
+  if (parts.length !== 3) throw new Error("Invalid App Check token");
   const [encodedHeader, encodedPayload, encodedSignature] = parts;
   const header = decodeJsonPart(encodedHeader);
   const payload = decodeJsonPart(encodedPayload);
@@ -165,12 +211,16 @@ export async function assessAppCheckRequest(request, env) {
     const payload = await verifyFirebaseAppCheckToken(token, env);
     return { accepted: true, verified: true, appId: payload.sub };
   } catch (error) {
-    if (mode === "enforce") return { accepted: false, verified: false, reason: "invalid" };
+    const isUnavailable = error instanceof AppCheckUnavailableError;
+    const reason = isUnavailable ? "unavailable" : "invalid";
+    if (mode === "enforce") {
+      return { accepted: false, verified: false, reason, status: isUnavailable ? 503 : 401 };
+    }
     console.warn(JSON.stringify({
       event: "app_check_monitor",
-      reason: "invalid",
+      reason,
       detail: error.message,
     }));
-    return { accepted: true, verified: false, reason: "invalid" };
+    return { accepted: true, verified: false, reason };
   }
 }

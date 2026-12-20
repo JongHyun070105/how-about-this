@@ -8,7 +8,7 @@ void showAppDialog(
   bool isError = false,
   String? confirmButtonText,
   VoidCallback? onConfirm,
-  String cancelButtonText = '확인',
+  String? cancelButtonText,
 }) {
   if (!context.mounted) return;
 
@@ -16,13 +16,15 @@ void showAppDialog(
     context: context,
     builder: (BuildContext dialogContext) {
       final primaryColor = Theme.of(dialogContext).primaryColor;
+      final resolvedCancelText =
+          cancelButtonText ?? (onConfirm != null ? '나중에' : '확인');
       final actions = <Widget>[
         // 취소/기본 버튼
         CupertinoDialogAction(
           isDefaultAction: onConfirm == null, // 확인 액션이 없으면 이것이 기본 버튼
           onPressed: () => Navigator.of(dialogContext).pop(),
           child: Text(
-            onConfirm != null ? '나중에' : cancelButtonText,
+            resolvedCancelText,
             style: TextStyle(fontFamily: 'SCDream', color: primaryColor),
           ),
         ),

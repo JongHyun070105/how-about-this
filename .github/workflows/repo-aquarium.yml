@@ -5,9 +5,7 @@ on:
     - cron: "17 3 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: write
-  actions: read
+permissions: {}
 
 concurrency:
   group: repo-aquarium
@@ -17,6 +15,9 @@ jobs:
   generate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
     steps:
       - uses: JongHyun070105/repo-aquarium@b0880ef25e74aaa7fed310f05caf4a1f731b0bbb # v1
         with:

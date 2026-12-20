@@ -30,8 +30,6 @@
 	<string>리뷰에 사진을 찍어 첨부하기 위해 카메라 접근이 필요합니다.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>근처 맛집을 찾기 위해 위치 정보가 필요합니다.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>근처 맛집을 찾기 위해 위치 정보가 필요합니다.</string>
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-6555743055922387~4113470325</string>
 	<key>LSRequiresIPhoneOS</key>
@@ -239,11 +237,6 @@
 	<true/>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>fetch</string>
-		<string>remote-notification</string>
-	</array>
 	<key>UIMainStoryboardFile</key>
 	<string>Main</string>
 	<key>UIStatusBarHidden</key>

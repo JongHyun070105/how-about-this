@@ -10,7 +10,7 @@ class ServerTimeService {
   static DateTime? _cachedServerTime;
   static Stopwatch? _cacheAge;
   static Stopwatch? _failureBackoff;
-  static Future<DateTime>? _inFlightRequest;
+  static Future<({DateTime time, bool isFallback})>? _inFlightRequest;
   static int? _timeOffset; // 서버 시간 - 로컬 시간 (밀리초)
   static int _cacheGeneration = 0;
 
@@ -37,6 +37,11 @@ class ServerTimeService {
 
   /// 서버 시간을 가져옵니다 (성공 응답은 5분, 실패 응답은 30초간 캐싱).
   static Future<DateTime> getServerTime() async {
+    return (await _getServerTimeResult()).time;
+  }
+
+  static Future<({DateTime time, bool isFallback})>
+  _getServerTimeResult() async {
     try {
       // 캐시 확인
       if (_cachedServerTime != null && _cacheAge != null) {
@@ -45,14 +50,14 @@ class ServerTimeService {
           // 캐시된 시간 + 경과 시간
           final serverTime = _cachedServerTime!.add(cacheAge);
           LoggerService.d('Using cached server time: $serverTime');
-          return serverTime;
+          return (time: serverTime, isFallback: false);
         }
       }
 
       final failureBackoff = _failureBackoff;
       if (failureBackoff != null &&
           failureBackoff.elapsed < failureCacheExpiry) {
-        return _now();
+        return (time: _now(), isFallback: true);
       }
       _failureBackoff = null;
 
@@ -77,32 +82,41 @@ class ServerTimeService {
 
       // 에러 발생 시 로컬 시간 사용 (폴백)
       LoggerService.d('Falling back to local time');
-      return _now();
+      return (time: _now(), isFallback: true);
     }
   }
 
-  static Future<DateTime> _fetchServerTime(int generation) async {
+  static Future<({DateTime time, bool isFallback})> _fetchServerTime(
+    int generation,
+  ) async {
     try {
       // 서버에서 시간 가져오기
       LoggerService.d('Fetching server time from API');
-      final token = await AuthService.getValidAccessToken();
 
       final client = _customClient ?? http.Client();
-      final http.Response response;
+      http.Response? response;
       try {
-        response = await client
-            .get(
-              Uri.parse('${ApiConfig.proxyUrl}/api/server-time'),
-              headers: {'Authorization': 'Bearer $token'},
-            )
-            .timeout(const Duration(seconds: 10));
+        for (var attempt = 0; attempt < 2; attempt++) {
+          final token = await AuthService.getValidAccessToken();
+          response = await client
+              .get(
+                Uri.parse('${ApiConfig.proxyUrl}/api/server-time'),
+                headers: {'Authorization': 'Bearer $token'},
+              )
+              .timeout(const Duration(seconds: 10));
+          if (response.statusCode == 401 && attempt == 0) {
+            await AuthService.invalidateAccessToken(failedToken: token);
+            continue;
+          }
+          break;
+        }
       } finally {
         if (_customClient == null) {
           client.close();
         }
       }
 
-      if (response.statusCode == 200) {
+      if (response != null && response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data is! Map<String, dynamic>) {
           throw const FormatException('Invalid server time payload');
@@ -131,9 +145,11 @@ class ServerTimeService {
         LoggerService.d('Server time fetched: $serverTime');
         LoggerService.d('Time offset: ${_timeOffset}ms');
 
-        return serverTime;
+        return (time: serverTime, isFallback: false);
       } else {
-        throw Exception('Failed to fetch server time: ${response.statusCode}');
+        throw Exception(
+          'Failed to fetch server time: ${response?.statusCode ?? "unknown"}',
+        );
       }
     } catch (e) {
       if (generation == _cacheGeneration) {
@@ -141,7 +157,7 @@ class ServerTimeService {
       }
       LoggerService.e('ServerTimeService error: $e');
       LoggerService.d('Falling back to local time');
-      return _now();
+      return (time: _now(), isFallback: true);
     }
   }
 
@@ -165,7 +181,11 @@ class ServerTimeService {
       }
 
       final previousOffset = _timeOffset;
-      final serverTime = await getServerTime();
+      final serverResult = await _getServerTimeResult();
+      if (serverResult.isFallback) {
+        return false;
+      }
+      final serverTime = serverResult.time;
       final localTime = _now();
       final currentOffset =
           serverTime.millisecondsSinceEpoch - localTime.millisecondsSinceEpoch;

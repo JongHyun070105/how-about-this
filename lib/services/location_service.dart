@@ -43,6 +43,8 @@ class LocationService {
 
   UserLocation? _cachedLocation;
   Stopwatch? _locationCacheAge;
+  Future<UserLocation?>? _inFlightLocation;
+  int _cacheGeneration = 0;
 
   /// 현재 위치를 가져옵니다.
   /// 캐시된 위치가 있고 유효하면 캐시를 반환합니다.
@@ -63,23 +65,21 @@ class LocationService {
         return _cachedLocation;
       }
 
-      // 현재 위치 가져오기
-      final position = await _getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-        timeLimit: _locationTimeout,
-      );
+      final existing = _inFlightLocation;
+      if (existing != null) {
+        return await existing;
+      }
 
-      final now = DateTime.now();
-      // 위치 정보 캐싱
-      _cachedLocation = UserLocation(
-        latitude: position.latitude,
-        longitude: position.longitude,
-        accuracy: position.accuracy,
-        timestamp: now,
-      );
-      _locationCacheAge = Stopwatch()..start();
-
-      return _cachedLocation;
+      final generation = _cacheGeneration;
+      final request = _fetchLocation(generation);
+      _inFlightLocation = request;
+      try {
+        return await request;
+      } finally {
+        if (identical(_inFlightLocation, request)) {
+          _inFlightLocation = null;
+        }
+      }
     } on UserPermissionDeniedException {
       rethrow;
     } on LocationException {
@@ -87,6 +87,27 @@ class LocationService {
     } catch (e) {
       throw LocationException(ErrorHandler.sanitizeMessage(e));
     }
+  }
+
+  Future<UserLocation?> _fetchLocation(int generation) async {
+    final position = await _getCurrentPosition(
+      desiredAccuracy: LocationAccuracy.high,
+      timeLimit: _locationTimeout,
+    );
+
+    final location = UserLocation(
+      latitude: position.latitude,
+      longitude: position.longitude,
+      accuracy: position.accuracy,
+      timestamp: DateTime.now(),
+    );
+
+    if (generation == _cacheGeneration) {
+      _cachedLocation = location;
+      _locationCacheAge = Stopwatch()..start();
+    }
+
+    return location;
   }
 
   /// Geolocator 권한을 앱 고유 상태 권한으로 매핑해주는 공통 헬퍼
@@ -150,8 +171,10 @@ class LocationService {
 
   /// 위치 캐시를 초기화합니다.
   void clearLocationCache() {
+    _cacheGeneration++;
     _cachedLocation = null;
     _locationCacheAge = null;
+    _inFlightLocation = null;
   }
 
   /// 두 위치 간의 거리를 계산합니다 (미터 단위).

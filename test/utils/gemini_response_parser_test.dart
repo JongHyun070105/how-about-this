@@ -103,6 +103,18 @@ void main() {
 
         expect(result, '[{"name": "칼국수"}]');
       });
+
+      test('cleanMarkdownJson은 trailing comma를 제거한 유효 JSON을 반환한다', () {
+        const input = '```json\n["리뷰 1", "리뷰 2",]\n```';
+        final result = GeminiResponseParser.cleanMarkdownJson(input);
+        expect(result, '["리뷰 1", "리뷰 2"]');
+      });
+
+      test('외부 대괄호가 유효 JSON이 아니어도 내부 유효 JSON 배열을 추출한다', () {
+        const input = '[안내: 추천 리뷰 목록 ["리뷰1", "리뷰2"]]';
+        final result = GeminiResponseParser.cleanMarkdownJson(input);
+        expect(result, '["리뷰1", "리뷰2"]');
+      });
     });
 
     group('parseRecommendations', () {
@@ -147,6 +159,27 @@ void main() {
         final result = GeminiResponseParser.parseRecommendations(response);
         expect(result[0].name, '삼겹살');
         expect(result[1].name, '냉면');
+      });
+
+      test('숫자 접두사 제거 후 빈 이름 항목은 건너뛰고 공백을 정리한다', () {
+        final response = {
+          'candidates': [
+            {
+              'content': {
+                'parts': [
+                  {
+                    'text':
+                        '[{"name": "1.  ", "imageUrl": ""}, {"name": "2.  순대국밥  ", "imageUrl": ""}]',
+                  },
+                ],
+              },
+            },
+          ],
+        };
+
+        final result = GeminiResponseParser.parseRecommendations(response);
+        expect(result, hasLength(1));
+        expect(result.first.name, '순대국밥');
       });
 
       test('마크다운 코드 블록으로 감싼 응답을 파싱한다', () {

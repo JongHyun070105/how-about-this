@@ -9,14 +9,12 @@ import 'package:review_ai/presentation/widgets/review/rating_row.dart';
 class FoodNameInputField extends ConsumerWidget {
   final TextEditingController controller;
   final bool isGenerating;
-  final bool isUpdatingFromProvider;
   final VoidCallback onAiTap;
 
   const FoodNameInputField({
     super.key,
     required this.controller,
     required this.isGenerating,
-    required this.isUpdatingFromProvider,
     required this.onAiTap,
   });
 
@@ -48,9 +46,7 @@ class FoodNameInputField extends ConsumerWidget {
         enableInteractiveSelection: false,
         enabled: !isGenerating,
         onChanged: (text) {
-          if (!isUpdatingFromProvider) {
-            ref.read(reviewProvider.notifier).setFoodName(text);
-          }
+          ref.read(reviewProvider.notifier).setFoodName(text);
         },
         style: TextStyle(
           fontFamily: 'SCDream',

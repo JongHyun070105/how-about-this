@@ -163,8 +163,9 @@ class ReviewViewModel extends StateNotifier<ReviewState> {
       if (!context.mounted) return;
 
       if (_isSuccessfulGeneration(reviews)) {
-        _ref.read(reviewProvider.notifier).setGeneratedReviews(reviews);
         await _updateUsageTracking();
+        if (!context.mounted) return;
+        _ref.read(reviewProvider.notifier).setGeneratedReviews(reviews);
         LoggerService.i('리뷰 생성 성공 - 화면 전환 준비');
       } else {
         showAppDialog(
@@ -226,8 +227,19 @@ class ReviewViewModel extends StateNotifier<ReviewState> {
     return true;
   }
 
+  static final RegExp _modelErrorOutputPattern = RegExp(
+    r'^(?:\[?\s*(?:오류|에러|error)\s*\]?\s*[:\-]|오류가\s*발생)',
+    caseSensitive: false,
+  );
+
   bool _isSuccessfulGeneration(List<String> reviews) {
-    return reviews.isNotEmpty && !reviews.first.contains('오류');
+    if (reviews.isEmpty) return false;
+    final trimmed = reviews.map((review) => review.trim()).toList();
+    if (trimmed.every((review) => review.isEmpty)) return false;
+    if (trimmed.any((review) => _modelErrorOutputPattern.hasMatch(review))) {
+      return false;
+    }
+    return true;
   }
 
   void _handleGenerationError(BuildContext context, dynamic error) {

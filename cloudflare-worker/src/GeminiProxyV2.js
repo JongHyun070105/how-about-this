@@ -39,8 +39,10 @@ export class GeminiProxyV2 {
       });
 
       if (!response.ok) {
+        await response.body?.cancel();
+        const clientStatus = response.status === 401 || response.status === 403 ? 502 : response.status;
         console.error("Gemini API error status:", response.status);
-        return jsonResponse({ error: "Gemini API error" }, response.status, CORS_HEADERS);
+        return jsonResponse({ error: "Gemini API error" }, clientStatus, CORS_HEADERS);
       }
 
       const data = await response.json();

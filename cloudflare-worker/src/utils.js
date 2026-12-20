@@ -101,6 +101,9 @@ let signingKeySecret;
 let signingKeyPromise;
 
 function getSigningKey(secret) {
+  if (typeof secret !== "string" || secret.length === 0) {
+    throw new Error("JWT secret is not configured");
+  }
   if (signingKeyPromise && signingKeySecret === secret) return signingKeyPromise;
   const pending = crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   signingKeySecret = secret;
@@ -187,12 +190,13 @@ export function normalizeClientIp(rawIp) {
     return ip;
   }
 
-  // IPv4-mapped addresses (::ffff:0:0/96) keep the full IPv4 identity
+  // IPv4-mapped addresses (::ffff:0:0/96) collapse to canonical IPv4 so both forms share one key
+  const numericGroups = groups.map((g) => parseInt(g, 16));
   if (
-    groups[0] === "0" && groups[1] === "0" && groups[2] === "0" &&
-    groups[3] === "0" && groups[4] === "0" && groups[5] === "ffff"
+    numericGroups[0] === 0 && numericGroups[1] === 0 && numericGroups[2] === 0 &&
+    numericGroups[3] === 0 && numericGroups[4] === 0 && numericGroups[5] === 0xffff
   ) {
-    return `::ffff:${parseInt(groups[6], 16) >> 8}.${parseInt(groups[6], 16) & 0xff}.${parseInt(groups[7], 16) >> 8}.${parseInt(groups[7], 16) & 0xff}`;
+    return `${numericGroups[6] >> 8}.${numericGroups[6] & 0xff}.${numericGroups[7] >> 8}.${numericGroups[7] & 0xff}`;
   }
 
   // Collapse standard IPv6 addresses to their /64 prefix to prevent interface-ID rotation

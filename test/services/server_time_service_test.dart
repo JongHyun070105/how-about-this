@@ -394,5 +394,33 @@ void main() {
       expect(cachedAfterStale.hour, 15);
       expect(callCount, 2);
     });
+
+    test('네트워크 오류 폴백 시 기기 시계 오차가 5분 이상이어도 시간 조작으로 오탐하지 않는다', () async {
+      final localTime = DateTime.utc(2026, 12, 15, 12, 0);
+      final serverTime = localTime.add(const Duration(minutes: 10));
+      ServerTimeService.setClockForTesting(() => localTime);
+
+      var callCount = 0;
+      ServerTimeService.setClientForTesting(
+        MockClient((request) async {
+          callCount++;
+          if (callCount == 1) {
+            return http.Response(
+              json.encode({
+                'serverTime': serverTime.toIso8601String(),
+                'timestamp': serverTime.millisecondsSinceEpoch,
+              }),
+              200,
+            );
+          }
+          return http.Response('Service Unavailable', 503);
+        }),
+      );
+
+      expect(await ServerTimeService.detectTimeManipulation(), isFalse);
+      ServerTimeService.cacheExpiry = Duration.zero;
+      expect(await ServerTimeService.detectTimeManipulation(), isFalse);
+      expect(callCount, 2);
+    });
   });
 }

@@ -64,20 +64,20 @@ class GeminiResponseParser {
       final cleanedPayload = _removeTrailingCommas(payload.trim());
       try {
         final decodedJson = jsonDecode(cleanedPayload);
-        firstValidPayload ??= payload;
+        firstValidPayload ??= cleanedPayload;
 
         if (decodedJson is List) {
-          return payload;
+          return cleanedPayload;
         }
 
         if (decodedJson is Map && _hasRecognizedWrapperKey(decodedJson)) {
-          return payload;
+          return cleanedPayload;
         }
-      } catch (_) {
-        // Not a usable JSON payload, keep scanning for the next candidate.
-      }
 
-      i += payload.length - 1;
+        i += payload.length - 1;
+      } catch (_) {
+        // Not a usable JSON payload, keep scanning inside brackets for nested valid JSON.
+      }
     }
 
     return firstValidPayload ?? value;
@@ -242,8 +242,14 @@ class GeminiResponseParser {
         final Map<String, dynamic> itemCopy = Map<String, dynamic>.from(item);
         final nameVal = itemCopy['name'];
         if (nameVal is String) {
-          // 숫자 접두사 제거 (예: "1. 치킨" -> "치킨")
-          itemCopy['name'] = nameVal.replaceFirst(_numberPrefixRegex, '');
+          // 숫자 접두사 및 앞뒤 공백 제거 (예: "1. 치킨 " -> "치킨")
+          final normalizedName = nameVal
+              .replaceFirst(_numberPrefixRegex, '')
+              .trim();
+          if (normalizedName.isEmpty) {
+            continue;
+          }
+          itemCopy['name'] = normalizedName;
         }
         try {
           recommendations.add(FoodRecommendation.fromJson(itemCopy));

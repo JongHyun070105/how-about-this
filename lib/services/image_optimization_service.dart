@@ -24,7 +24,7 @@ Future<Uint8List?> optimizeUploadedImageBytes(
 
       final resized = img.copyResize(
         image,
-        width: image.width > image.height ? maxDimension : null,
+        width: image.width >= image.height ? maxDimension : null,
         height: image.height > image.width ? maxDimension : null,
       );
 

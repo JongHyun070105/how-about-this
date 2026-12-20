@@ -33,8 +33,6 @@ class CategoryPageWidget extends StatelessWidget {
   }
 
   List<Map<String, dynamic>> _buildCategoryList() {
-    final rawTotal = stats['totalSelections'];
-    final totalSelections = rawTotal is num ? rawTotal.toInt() : 0;
     if (stats['categoryStats'] == null ||
         stats['categoryStats'] is! Map<String, dynamic>) {
       return [];
@@ -45,9 +43,10 @@ class CategoryPageWidget extends StatelessWidget {
         .where((e) => e.key != '상관없음' && e.value is num && (e.value as num) > 0)
         .toList();
 
-    final denominator = totalSelections > 0
-        ? totalSelections
-        : filteredCats.fold<int>(0, (sum, e) => sum + (e.value as num).toInt());
+    final denominator = filteredCats.fold<int>(
+      0,
+      (sum, e) => sum + (e.value as num).toInt(),
+    );
     if (denominator <= 0) return [];
 
     return filteredCats.map<Map<String, dynamic>>((e) {

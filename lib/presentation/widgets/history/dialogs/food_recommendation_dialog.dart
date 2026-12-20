@@ -33,7 +33,7 @@ class _FoodRecommendationDialogState
   late ConfettiController _confettiController;
   late Animation<double> _scaleAnimation;
 
-  String _displayText = '?';
+  final ValueNotifier<String> _displayTextNotifier = ValueNotifier<String>('?');
   bool _isSpinning = true;
 
   @override
@@ -65,22 +65,22 @@ class _FoodRecommendationDialogState
     final spinnerFoods = allFoods.isNotEmpty
         ? allFoods.take(5).toList()
         : [widget.recommended.name];
-    int spinnerIndex = 0;
+    int lastStep = -1;
 
     _rouletteController.addListener(() {
-      if (_isSpinning && mounted) {
-        setState(() {
-          _displayText = spinnerFoods[spinnerIndex % spinnerFoods.length];
-          spinnerIndex++;
-        });
+      if (!_isSpinning || !mounted) return;
+      final step = (_rouletteController.value * 12).floor();
+      if (step != lastStep) {
+        lastStep = step;
+        _displayTextNotifier.value = spinnerFoods[step % spinnerFoods.length];
       }
     });
 
     _rouletteController.forward().then((_) {
       if (!mounted) return;
+      _displayTextNotifier.value = widget.recommended.name;
       setState(() {
         _isSpinning = false;
-        _displayText = widget.recommended.name;
       });
       _scaleController.forward();
       _confettiController.play();
@@ -92,13 +92,16 @@ class _FoodRecommendationDialogState
     _rouletteController.dispose();
     _scaleController.dispose();
     _confettiController.dispose();
+    _displayTextNotifier.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final sw = MediaQuery.of(context).size.width;
-    final sh = MediaQuery.of(context).size.height;
+    final screenSize = MediaQuery.sizeOf(context);
+    final sw = screenSize.width;
+    final sh = screenSize.height;
+    final particleRadius = sw * 0.0175;
 
     return Stack(
       alignment: Alignment.topCenter,
@@ -149,11 +152,14 @@ class _FoodRecommendationDialogState
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // 룰렛 디스플레이
-                  RouletteDisplay(
-                    color: widget.color,
-                    displayText: _displayText,
-                    isSpinning: _isSpinning,
-                    scaleAnimation: _scaleAnimation,
+                  ValueListenableBuilder<String>(
+                    valueListenable: _displayTextNotifier,
+                    builder: (context, displayText, _) => RouletteDisplay(
+                      color: widget.color,
+                      displayText: displayText,
+                      isSpinning: _isSpinning,
+                      scaleAnimation: _scaleAnimation,
+                    ),
                   ),
                   SizedBox(height: sh * 0.015),
                   if (!_isSpinning) ...[
@@ -192,10 +198,7 @@ class _FoodRecommendationDialogState
             createParticlePath: (size) {
               final path = Path();
               path.addOval(
-                Rect.fromCircle(
-                  center: Offset.zero,
-                  radius: MediaQuery.of(context).size.width * 0.0175,
-                ),
+                Rect.fromCircle(center: Offset.zero, radius: particleRadius),
               );
               return path;
             },

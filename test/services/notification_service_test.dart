@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:review_ai/presentation/providers/review_provider.dart';
 import 'package:review_ai/services/notification_service.dart';
 
 class MockSharedPreferences extends Mock implements SharedPreferences {
@@ -39,6 +40,7 @@ class MockFlutterLocalNotificationsPlugin extends Mock
   int zonedScheduleCalls = 0;
   List<int> cancelledIds = [];
   List<Map<String, dynamic>> scheduledNotifications = [];
+  Set<int> failScheduleIds = {};
 
   @override
   Future<bool?> initialize(
@@ -74,12 +76,16 @@ class MockFlutterLocalNotificationsPlugin extends Mock
     DateTimeComponents? matchDateTimeComponents,
     String? payload,
   }) async {
+    if (failScheduleIds.contains(id)) {
+      throw Exception('schedule failed for $id');
+    }
     zonedScheduleCalls++;
     scheduledNotifications.add({
       'id': id,
       'title': title,
       'body': body,
       'scheduledDate': scheduledDate,
+      'androidScheduleMode': androidScheduleMode,
     });
   }
 }
@@ -183,6 +189,64 @@ void main() {
       expect(lunch, isFalse);
       expect(dinner, isFalse);
       expect(mockPrefs.getCallCount, 0); // 읽기 I/O 0회
+    });
+
+    test('알림 예약 실패 시 설정값과 메모리 캐시가 true로 저장되지 않아야 함', () async {
+      mockPrefs._store['notification_lunch_enabled'] = false;
+      mockNotifications.failScheduleIds.add(1001);
+
+      await expectLater(
+        () => notificationService.toggleLunchNotification(true),
+        throwsException,
+      );
+
+      expect(mockPrefs._store['notification_lunch_enabled'], isFalse);
+      expect(await notificationService.isLunchNotificationEnabled(), isFalse);
+    });
+
+    test('저녁 알림 토글 및 개별 취소 ID(1001/1002)와 inexact 모드가 올바르게 동작한다', () async {
+      await notificationService.toggleLunchNotification(true);
+      await notificationService.toggleDinnerNotification(true);
+
+      expect(mockNotifications.scheduledNotifications, hasLength(2));
+      expect(
+        mockNotifications.scheduledNotifications.every(
+          (n) =>
+              n['androidScheduleMode'] ==
+              AndroidScheduleMode.inexactAllowWhileIdle,
+        ),
+        isTrue,
+      );
+
+      await notificationService.toggleLunchNotification(false);
+      await notificationService.toggleDinnerNotification(false);
+
+      expect(mockNotifications.cancelledIds, [1001, 1002]);
+      expect(await notificationService.isLunchNotificationEnabled(), isFalse);
+      expect(await notificationService.isDinnerNotificationEnabled(), isFalse);
+    });
+
+    test('복원 중 점심 알림 예약이 실패해도 저녁 알림은 정상 복원된다', () async {
+      mockPrefs._store['notification_lunch_enabled'] = true;
+      mockPrefs._store['notification_dinner_enabled'] = true;
+      mockNotifications.failScheduleIds.add(1001);
+
+      await notificationService.updatePersonalizedMessages([
+        ReviewHistoryEntry(
+          foodName: '김치찌개',
+          category: '한식',
+          deliveryRating: 5,
+          tasteRating: 5,
+          portionRating: 5,
+          priceRating: 5,
+          reviewStyle: '친근한',
+          generatedReviews: const ['맛있어요'],
+          createdAt: DateTime.now(),
+        ),
+      ]);
+
+      expect(mockNotifications.scheduledNotifications, hasLength(1));
+      expect(mockNotifications.scheduledNotifications.first['id'], 1002);
     });
   });
 }

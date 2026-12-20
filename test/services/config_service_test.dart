@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -257,6 +258,36 @@ void main() {
       final config = await ConfigService.getAdMobConfig();
       expect(config['adMob']['android']['banner'], equals(''));
     });
+
+    test(
+      '동시 getAdMobConfig 호출은 단일 HTTP 요청을 공유하고 clearCache 이후 stale 캐시를 저장하지 않는다',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        await ConfigService.clearCache();
+
+        final completer = Completer<http.Response>();
+        var calls = 0;
+        ConfigService.mockClient = MockClient((request) {
+          calls++;
+          if (calls == 1) return completer.future;
+          return Future.value(
+            http.Response(jsonEncode(mockServerResponse), 200),
+          );
+        });
+
+        final first = ConfigService.getAdMobConfig();
+        final second = ConfigService.getAdMobConfig();
+        await Future<void>.delayed(Duration.zero);
+        expect(calls, 1);
+
+        await ConfigService.clearCache();
+        completer.complete(http.Response(jsonEncode(mockServerResponse), 200));
+        await Future.wait([first, second]);
+
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('remote_config_cache'), isNull);
+      },
+    );
   });
 
   group('ConfigService - 개별 플랫폼 파라미터 파싱 검증 테스트', () {

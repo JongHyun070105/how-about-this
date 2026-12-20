@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:review_ai/core/utils/logger_service.dart';
 
@@ -16,6 +17,12 @@ class PersistentStorageService {
 
   // 파일별 쓰기 직렬화 큐 (동시 쓰기로 인한 파일 손상/갱신 유실 방지)
   static final Map<String, Future<void>> _fileLocks = {};
+
+  @visibleForTesting
+  static void resetCacheForTesting() {
+    _cachedLocalPath = null;
+    _memoryCache.clear();
+  }
 
   Future<T> _runSerialized<T>(String fileName, Future<T> Function() action) {
     final previous = _fileLocks[fileName] ?? Future<void>.value();
@@ -77,11 +84,9 @@ class PersistentStorageService {
         _memoryCache[fileName] = decoded;
       }
       return decoded;
-    } catch (e) {
-      // 파일 읽기 실패 시 빈 맵 반환
-      if (cacheEnabled) {
-        _memoryCache[fileName] = {};
-      }
+    } catch (e, stack) {
+      // 일시적 I/O 오류로 메모리 캐시를 빈 맵으로 오염시키지 않음
+      LoggerService.e('Failed to read persistent file: $fileName', e, stack);
       return {};
     }
   }
