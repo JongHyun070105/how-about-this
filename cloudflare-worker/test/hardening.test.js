@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { GeminiProxyV2 } from "../src/GeminiProxyV2.js";
 import { RateLimiter } from "../src/RateLimiter.js";
 import { resetAppCheckJwksCacheForTesting, verifyFirebaseAppCheckToken } from "../src/appCheck.js";
 import worker from "../src/index.js";
-import { generateJWT, jsonResponse, normalizeClientIp, verifyJWT } from "../src/utils.js";
+import { CORS_HEADERS, generateJWT, jsonResponse, normalizeClientIp, verifyJWT } from "../src/utils.js";
 import { handleConfig, handleFoodInsight, handleGeminiProxy, handleKakaoLocalProxy, handleServerTime, handleTokenGeneration, handleTokenRefresh, handleWeatherProxy } from "../src/handlers.js";
 import { normalizeGeminiRequest, validateFoodInsightInput } from "../src/requestValidation.js";
 
@@ -807,4 +808,16 @@ test("App Check falls back to stale JWKS on routine refresh failure and returns 
 test("generateJWT fails clearly when JWT_SECRET is missing", async () => {
   await assert.rejects(generateJWT({ type: "access" }, "", 60), /JWT secret is not configured/);
   await assert.rejects(generateJWT({ type: "access" }, undefined, 60), /JWT secret is not configured/);
+});
+
+test("production wrangler config enforces App Check without unused KV or legacy CORS headers", () => {
+  const wranglerConfig = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(wranglerConfig, /APP_CHECK_ENFORCEMENT\s*=\s*"enforce"/);
+  assert.doesNotMatch(wranglerConfig, /API_CACHE/);
+
+  const allowedHeaders = CORS_HEADERS["Access-Control-Allow-Headers"]
+    .split(",")
+    .map((header) => header.trim().toLowerCase());
+  assert.ok(allowedHeaders.includes("x-firebase-appcheck"));
+  assert.ok(!allowedHeaders.includes("x-app-token"));
 });
