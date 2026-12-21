@@ -39,7 +39,7 @@ npx --no-install wrangler deploy --dry-run --env production
 ### 4. 저장소 바인딩 확인
 
 - 요청 제한은 `RateLimiter` Durable Object가 원자적으로 처리합니다. `wrangler.toml`의 migration이 최초 배포 시 클래스를 생성하므로 별도 KV 생성이 필요하지 않습니다.
-- 응답 캐시는 `API_CACHE` KV를 사용합니다. 새 환경을 만들 때만 해당 namespace를 생성하고 `wrangler.toml`에 ID를 등록하세요.
+- 응답 캐시는 Cloudflare Workers 내장 Cache API(`caches.default`)를 사용하므로 별도 KV namespace 바인딩이 필요하지 않습니다.
 
 ### 5. 환경 변수 설정 (Secret)
 
@@ -100,12 +100,13 @@ curl https://reviewai-api-proxy.YOUR_SUBDOMAIN.workers.dev/health
 
 ### 토큰 발급 테스트
 
-프로덕션 앱은 Firebase App Check 토큰을 `X-Firebase-AppCheck` 헤더로 전송합니다. 로컬 curl 요청은 Worker가 `monitor` 모드일 때만 허용됩니다.
+프로덕션 Worker는 `APP_CHECK_ENFORCEMENT = "enforce"`로 설정되어 있어 유효한 Firebase App Check 토큰(`X-Firebase-AppCheck`)이 필요합니다. 로컬 개발(`npm run dev`)에서 App Check 없이 테스트할 때만 로컬 환경 변수를 `monitor` 또는 `off`로 설정하세요.
 
 ```bash
 curl -X POST https://reviewai-api-proxy.YOUR_SUBDOMAIN.workers.dev/api/auth/token \
   -H "Content-Type: application/json" \
-  -d '{"deviceId":"test-device","appVersion":"1.0.5","deviceInfo":"test"}'
+  -H "X-Firebase-AppCheck: <APP_CHECK_TOKEN>" \
+  -d '{"deviceId":"test-device","appVersion":"1.15.0","deviceInfo":"test"}'
 ```
 
 ## 📊 모니터링
@@ -149,14 +150,13 @@ npm run dev
 - 엔드포인트별 Rate Limiting으로 남용 방지
 - CORS 설정으로 접근 제어
 
-### App Check 단계적 적용
+### App Check 적용 정책
 
 1. Firebase Console의 App Check에서 Android 앱은 Play Integrity, iOS 앱은 App Attest를 등록합니다.
-2. 먼저 `APP_CHECK_ENFORCEMENT = "monitor"`로 배포해 `app_check_monitor` 로그의 `missing`/`invalid` 비율을 확인합니다.
-3. 정상 앱 버전 보급과 iOS 서명 프로파일의 App Attest capability 적용을 확인합니다.
-4. 미검증 요청이 충분히 감소한 후 별도 검토 PR에서 `APP_CHECK_ENFORCEMENT = "enforce"`로 전환합니다.
+2. 프로덕션 환경(`wrangler.toml`)은 `APP_CHECK_ENFORCEMENT = "enforce"`로 설정되어 유효한 Firebase App Check 토큰이 없는 토큰 발급/갱신 요청을 차단합니다.
+3. 장애 대응이나 마이그레이션 점검이 필요할 때만 임시로 `APP_CHECK_ENFORCEMENT = "monitor"`로 완화해 `app_check_monitor` 로그의 `missing`/`invalid` 비율을 확인합니다.
 
-디버그 토큰은 개발자 로컬 환경과 Firebase Console에만 등록하고 저장소에 커밋하지 마세요. `monitor` 모드는 전환 중 장애를 방지하기 위한 상태이며, 미검증 토큰 발급도 임시로 허용합니다. 이때 새로 발급되는 미검증 refresh token은 24시간으로 제한됩니다(검증 성공 시 7일).
+디버그 토큰은 개발자 로컬 환경과 Firebase Console에만 등록하고 저장소에 커밋하지 마세요. 임시 `monitor` 모드에서는 미검증 refresh token의 유효 기간이 24시간으로 제한됩니다(검증 성공 시 7일).
 
 ## 📝 참고
 
