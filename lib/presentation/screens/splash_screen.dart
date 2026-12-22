@@ -8,7 +8,6 @@ import 'package:review_ai/core/utils/logger_service.dart';
 import '../../core/app_initializer.dart';
 import '../../core/splash_helper.dart';
 import '../../config/security_config.dart';
-import '../../services/notification_service.dart';
 import '../providers/food_providers.dart';
 import '../providers/review_provider.dart';
 import 'today_recommendation_screen.dart';
@@ -170,11 +169,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   void _updateNotificationMessages() {
     if (!mounted) return;
-    final history = ref.read(reviewHistoryProvider);
-    if (history.isEmpty) return;
+    final historyNotifier = ref.read(reviewHistoryProvider.notifier);
     Future.microtask(() async {
       try {
-        await NotificationService().updatePersonalizedMessages(history);
+        await historyNotifier.initialized;
       } catch (e) {
         LoggerService.e('Notification update failed: $e');
       }

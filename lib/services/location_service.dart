@@ -50,7 +50,7 @@ class LocationService {
   /// 캐시된 위치가 있고 유효하면 캐시를 반환합니다.
   Future<UserLocation?> getCurrentLocation() async {
     try {
-      final permission = await _checkLocationPermission();
+      final permission = await checkLocationPermission();
       if (permission != LocationPermissionStatus.whileInUse &&
           permission != LocationPermissionStatus.always) {
         throw const UserPermissionDeniedException('위치 권한이 필요합니다.');
@@ -127,7 +127,7 @@ class LocationService {
   }
 
   /// 위치 권한 상태를 확인합니다.
-  Future<LocationPermissionStatus> _checkLocationPermission() async {
+  Future<LocationPermissionStatus> checkLocationPermission() async {
     final permission = await _checkPermission();
     return _mapPermission(permission);
   }

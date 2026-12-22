@@ -54,9 +54,13 @@ class _TodayRecommendationScreenState
   Future<void> _requestPermissionsIfNeeded() async {
     if (!mounted) return;
     try {
-      final status = await ref
-          .read(locationServiceProvider)
-          .requestLocationPermission();
+      final locationService = ref.read(locationServiceProvider);
+      final currentStatus = await locationService.checkLocationPermission();
+      if (currentStatus == LocationPermissionStatus.whileInUse ||
+          currentStatus == LocationPermissionStatus.always) {
+        return;
+      }
+      final status = await locationService.requestLocationPermission();
       if (mounted &&
           (status == LocationPermissionStatus.whileInUse ||
               status == LocationPermissionStatus.always)) {

@@ -4,8 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:review_ai/presentation/providers/review_provider.dart';
+import 'package:review_ai/config/security_config.dart';
 import 'package:review_ai/config/ui_constants.dart';
 import 'package:review_ai/core/utils/logger_service.dart';
+
+class _ImageValidationException implements Exception {
+  final String message;
+  const _ImageValidationException(this.message);
+}
 
 final isPickingImageProvider = StateProvider<bool>((ref) => false);
 
@@ -170,20 +176,20 @@ class ImageUploadSection extends ConsumerWidget {
 
       // 파일 존재 확인
       if (!await imageFile.exists()) {
-        throw Exception('선택된 이미지 파일을 찾을 수 없습니다');
+        throw const _ImageValidationException('선택된 이미지 파일을 찾을 수 없습니다.');
       }
 
       // 파일 크기 체크
       final fileSize = await imageFile.length();
       const maxSizeBytes = UiConstants.maxImageSizeMB * 1024 * 1024;
       if (fileSize > maxSizeBytes) {
-        throw Exception(
+        throw const _ImageValidationException(
           '이미지 파일이 너무 큽니다.\n${UiConstants.maxImageSizeMB}MB 이하의 이미지를 선택해주세요.',
         );
       }
 
       if (fileSize == 0) {
-        throw Exception('선택된 이미지 파일이 손상되었습니다.');
+        throw const _ImageValidationException('선택된 이미지 파일이 손상되었습니다.');
       }
 
       LoggerService.d(
@@ -195,18 +201,23 @@ class ImageUploadSection extends ConsumerWidget {
 
       if (!context.mounted) return;
       ref.read(reviewProvider.notifier).setImage(imageFile);
-    } catch (e) {
+    } on _ImageValidationException catch (e) {
       if (!context.mounted) return;
-
-      String errorMessage = e.toString();
-      if (errorMessage.startsWith('Exception: ')) {
-        errorMessage = errorMessage.substring(11);
-      }
-
       showAppDialog(
         context,
         title: '이미지 선택 오류',
-        message: errorMessage,
+        message: e.message,
+        isError: true,
+      );
+    } catch (e) {
+      LoggerService.e(
+        '이미지 선택 오류: ${SecurityConfig.sanitizeErrorMessage(e.toString())}',
+      );
+      if (!context.mounted) return;
+      showAppDialog(
+        context,
+        title: '이미지 선택 오류',
+        message: '이미지를 불러오는 중 오류가 발생했습니다. 다시 시도해주세요.',
         isError: true,
       );
     } finally {

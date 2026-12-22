@@ -35,6 +35,9 @@ class WeatherService {
   double? _cachedLat;
   double? _cachedLng;
   int _cacheGeneration = 0;
+  Future<WeatherCondition>? _inFlightRequest;
+  double? _inFlightLat;
+  double? _inFlightLng;
 
   // 캐시 정책 상수
   static const Duration _cacheDuration = Duration(minutes: 15);
@@ -64,7 +67,33 @@ class WeatherService {
       return _cachedCondition!;
     }
 
+    // 2. 동일 좌표로 이미 진행 중인 요청이 있으면 중복 호출 대신 공유
+    final existing = _inFlightRequest;
+    if (existing != null && _inFlightLat == lat && _inFlightLng == lng) {
+      return existing;
+    }
+
     final generation = ++_cacheGeneration;
+    final request = _fetchCurrentWeather(lat, lng, generation);
+    _inFlightRequest = request;
+    _inFlightLat = lat;
+    _inFlightLng = lng;
+    try {
+      return await request;
+    } finally {
+      if (identical(_inFlightRequest, request)) {
+        _inFlightRequest = null;
+        _inFlightLat = null;
+        _inFlightLng = null;
+      }
+    }
+  }
+
+  Future<WeatherCondition> _fetchCurrentWeather(
+    double lat,
+    double lng,
+    int generation,
+  ) async {
     try {
       // Cloudflare Worker 프록시를 통해 날씨 정보 조회 (ApiConfig.proxyUrl 활용)
       final url = Uri.parse('${ApiConfig.proxyUrl}/weather?lat=$lat&lon=$lng');
@@ -165,6 +194,9 @@ class WeatherService {
     _cachedAt = null;
     _cachedLat = null;
     _cachedLng = null;
+    _inFlightRequest = null;
+    _inFlightLat = null;
+    _inFlightLng = null;
   }
 
   /// 클라이언트 자원 해제 (직접 생성한 클라이언트만 종료)

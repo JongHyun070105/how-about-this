@@ -4,6 +4,7 @@ import 'package:review_ai/presentation/providers/location_providers.dart';
 import 'package:review_ai/services/location_service.dart';
 import 'package:review_ai/services/weather_service.dart';
 import 'package:review_ai/data/models/location_models.dart';
+import 'package:review_ai/utils/error_handler.dart';
 
 part 'weather_viewmodel.g.dart';
 
@@ -66,7 +67,7 @@ class WeatherViewModel extends _$WeatherViewModel {
       return WeatherInfo(
         condition: WeatherCondition.unknown,
         message: '날씨 정보를 불러오지 못했어요.',
-        errorMessage: e.toString(),
+        errorMessage: ErrorHandler.sanitizeMessage(e),
       );
     }
   }

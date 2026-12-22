@@ -2,7 +2,8 @@
 // ignore_for_file: type=lint
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart'
-    show debugPrint, defaultTargetPlatform, kIsWeb, TargetPlatform;
+    show debugPrint, defaultTargetPlatform, kDebugMode, kIsWeb, TargetPlatform;
+import 'package:review_ai/config/security_config.dart';
 import 'package:review_ai/services/config_service.dart';
 
 /// Default [FirebaseOptions] for use with your Firebase apps.
@@ -29,7 +30,12 @@ class DefaultFirebaseOptions {
       _serverIosApiKey = await ConfigService.getFirebaseApiKey(platform: 'ios');
     } catch (e) {
       // 실패 시 폴백 기본값 사용
-      debugPrint('Failed to load Firebase server keys: $e');
+      if (kDebugMode) {
+        debugPrint(
+          'Failed to load Firebase server keys: '
+          '${SecurityConfig.sanitizeErrorMessage(e.toString())}',
+        );
+      }
     }
   }
 
