@@ -97,6 +97,27 @@ export async function handleTokenRefresh(request, env) {
 const DEVICE_AI_RATE_LIMIT = { bucket: "device-ai", limit: 40, windowSeconds: 15 * 60 };
 const DEVICE_API_RATE_LIMIT = { bucket: "device-api", limit: 100, windowSeconds: 15 * 60 };
 
+async function safeCacheMatch(cacheRequest) {
+  try {
+    return (await caches?.default?.match(cacheRequest)) || null;
+  } catch (error) {
+    console.warn("Cache match failed:", error?.message || error);
+    return null;
+  }
+}
+
+function safeCachePut(ctx, cacheRequest, responseToCache) {
+  const cache = caches?.default;
+  if (!cache || typeof ctx?.waitUntil !== "function") return;
+  ctx.waitUntil(
+    Promise.resolve()
+      .then(() => cache.put(cacheRequest, responseToCache))
+      .catch((error) => {
+        console.warn("Cache put failed:", error?.message || error);
+      }),
+  );
+}
+
 async function enforceDeviceRateLimit(env, user, policy) {
   if (!env?.RATE_LIMITER || !user?.deviceHash) return null;
   let rateLimit;
@@ -214,8 +235,7 @@ export async function handleKakaoLocalProxy(request, env, ctx) {
       p: String(numPage), s: String(numSize), c: categoryGroupCode || "all",
     }).toString();
     const cacheRequest = new Request(cacheUrl);
-    const cache = caches.default;
-    const cachedResponse = await cache.match(cacheRequest);
+    const cachedResponse = await safeCacheMatch(cacheRequest);
     if (cachedResponse) {
       const data = await cachedResponse.json();
       return jsonResponse({ ...data, cached: true }, 200, CORS_HEADERS);
@@ -242,7 +262,7 @@ export async function handleKakaoLocalProxy(request, env, ctx) {
     }
     const data = await response.json();
     const responseToCache = new Response(JSON.stringify(data), { headers: { ...CORS_HEADERS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=86400" } });
-    ctx.waitUntil(cache.put(cacheRequest, responseToCache));
+    safeCachePut(ctx, cacheRequest, responseToCache);
     return jsonResponse({ ...data, cached: false }, 200, CORS_HEADERS);
   } catch (error) {
     if (isTimeoutError(error)) {
@@ -286,8 +306,7 @@ export async function handleWeatherProxy(request, env, ctx) {
     const shortLon = numLon.toFixed(2);
     const cacheUrl = new URL(`https://api.reviewai.internal/weather?lat=${shortLat}&lon=${shortLon}`);
     const cacheRequest = new Request(cacheUrl);
-    const cache = caches.default;
-    const cachedResponse = await cache.match(cacheRequest);
+    const cachedResponse = await safeCacheMatch(cacheRequest);
     if (cachedResponse) {
       const data = await cachedResponse.json();
       return jsonResponse({ ...data, cached: true }, 200, CORS_HEADERS);
@@ -309,7 +328,7 @@ export async function handleWeatherProxy(request, env, ctx) {
     }
     const data = await response.json();
     const responseToCache = new Response(JSON.stringify(data), { headers: { ...CORS_HEADERS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=1800" } });
-    ctx.waitUntil(cache.put(cacheRequest, responseToCache));
+    safeCachePut(ctx, cacheRequest, responseToCache);
     return jsonResponse({ ...data, cached: false }, 200, CORS_HEADERS);
   } catch (error) {
     if (isTimeoutError(error)) {
@@ -371,8 +390,7 @@ export async function handleFoodInsight(request, env, ctx) {
     const summaryHash = await sha256Hash(JSON.stringify({ categoryFrequency, topFoods, totalReviews, weeklyCount, streak }));
     const cacheUrl = new URL(`https://api.reviewai.internal/insight?hash=${user.deviceHash}&date=${today}&summary=${summaryHash}`);
     const cacheRequest = new Request(cacheUrl);
-    const cache = caches.default;
-    const cachedResponse = await cache.match(cacheRequest);
+    const cachedResponse = await safeCacheMatch(cacheRequest);
     if (cachedResponse) {
       const data = await cachedResponse.json();
       return jsonResponse({ ...data, cached: true }, 200, CORS_HEADERS);
@@ -393,12 +411,13 @@ export async function handleFoodInsight(request, env, ctx) {
     }
     
     const geminiData = await geminiResponse.json();
-    const insightText = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || null;
-    if (!insightText) return jsonResponse({ error: "Empty AI response" }, 502, CORS_HEADERS);
+    const rawInsight = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text;
+    const trimmedInsight = typeof rawInsight === "string" ? rawInsight.trim() : "";
+    if (!trimmedInsight) return jsonResponse({ error: "Empty AI response" }, 502, CORS_HEADERS);
 
-    const result = { insight: insightText.trim(), generatedAt: new Date().toISOString() };
+    const result = { insight: trimmedInsight, generatedAt: new Date().toISOString() };
     const responseToCache = new Response(JSON.stringify(result), { headers: { ...CORS_HEADERS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=43200" } });
-    ctx.waitUntil(cache.put(cacheRequest, responseToCache));
+    safeCachePut(ctx, cacheRequest, responseToCache);
     return jsonResponse({ ...result, cached: false }, 200, CORS_HEADERS);
   } catch (error) {
     if (error instanceof RequestValidationError) {
