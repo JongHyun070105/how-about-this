@@ -8,7 +8,6 @@ import 'package:review_ai/core/utils/logger_service.dart';
 import '../../core/app_initializer.dart';
 import '../../core/splash_helper.dart';
 import '../../config/security_config.dart';
-import '../providers/food_providers.dart';
 import '../providers/review_provider.dart';
 import 'today_recommendation_screen.dart';
 import 'onboarding_screen.dart';
@@ -81,8 +80,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
       // 무거운 비동기 초기화 작업 (Firebase, AdMob 등)
       await AppInitializer.initializePostRun();
-
-      _startBackgroundCaching();
 
       final securityResult =
           await SecurityInitializer.performRuntimeSecurityCheck();
@@ -175,26 +172,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         await historyNotifier.initialized;
       } catch (e) {
         LoggerService.e('Notification update failed: $e');
-      }
-    });
-  }
-
-  void _startBackgroundCaching() {
-    if (!mounted) return;
-    final assetBundle = DefaultAssetBundle.of(context);
-    final foodCategories = ref.read(foodCategoriesProvider);
-    Future.microtask(() async {
-      try {
-        for (int i = 0; i < foodCategories.length; i += 3) {
-          if (!mounted) return;
-          final batch = foodCategories.skip(i).take(3).toList();
-          await Future.wait(
-            batch.map((c) => assetBundle.loadString(c.imageUrl)),
-          );
-          await Future.delayed(const Duration(milliseconds: 50));
-        }
-      } catch (e) {
-        // 캐싱 실패 시 무시
       }
     });
   }

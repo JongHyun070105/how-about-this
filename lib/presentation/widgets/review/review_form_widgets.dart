@@ -135,7 +135,12 @@ class RatingSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final responsive = Responsive(context);
-    final reviewState = ref.watch(reviewProvider);
+    final ratings = ref.watch(
+      reviewProvider.select(
+        (s) =>
+            (s.deliveryRating, s.tasteRating, s.portionRating, s.priceRating),
+      ),
+    );
 
     return Container(
       padding: const EdgeInsets.all(16.0),
@@ -148,27 +153,27 @@ class RatingSection extends ConsumerWidget {
         children: [
           RatingRow(
             label: '배달',
-            rating: reviewState.deliveryRating,
+            rating: ratings.$1,
             onRate: (r) =>
                 ref.read(reviewProvider.notifier).setDeliveryRating(r),
           ),
           SizedBox(height: responsive.verticalSpacing() * 0.02),
           RatingRow(
             label: '맛',
-            rating: reviewState.tasteRating,
+            rating: ratings.$2,
             onRate: (r) => ref.read(reviewProvider.notifier).setTasteRating(r),
           ),
           SizedBox(height: responsive.verticalSpacing() * 0.02),
           RatingRow(
             label: '양',
-            rating: reviewState.portionRating,
+            rating: ratings.$3,
             onRate: (r) =>
                 ref.read(reviewProvider.notifier).setPortionRating(r),
           ),
           SizedBox(height: responsive.verticalSpacing() * 0.02),
           RatingRow(
             label: '가격',
-            rating: reviewState.priceRating,
+            rating: ratings.$4,
             onRate: (r) => ref.read(reviewProvider.notifier).setPriceRating(r),
           ),
         ],

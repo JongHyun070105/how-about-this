@@ -10,7 +10,9 @@ class ReviewStyleSection extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     final screenSize = MediaQuery.of(context).size;
     final reviewStyles = ref.watch(reviewStylesProvider);
-    final selectedStyle = ref.watch(reviewProvider).selectedReviewStyle;
+    final selectedStyle = ref.watch(
+      reviewProvider.select((s) => s.selectedReviewStyle),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -15,29 +15,33 @@ class ReviewAIApp extends StatefulWidget {
 
 class _ReviewAIAppState extends State<ReviewAIApp> {
   String _clarityProjectId = 'sy9cat27ff'; // 폴백 기본값
+  late ClarityConfig _clarityConfig;
 
   @override
   void initState() {
     super.initState();
+    _clarityConfig = ClarityConfig(
+      projectId: _clarityProjectId,
+      logLevel: LogLevel.None,
+    );
     _loadClarityConfig();
   }
 
   Future<void> _loadClarityConfig() async {
     final clarityId = await ConfigService.getClarityProjectId();
-    if (mounted && clarityId != _clarityProjectId) {
+    if (mounted && clarityId.isNotEmpty && clarityId != _clarityProjectId) {
       setState(() {
         _clarityProjectId = clarityId;
+        _clarityConfig = ClarityConfig(
+          projectId: _clarityProjectId,
+          logLevel: LogLevel.None,
+        );
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final config = ClarityConfig(
-      projectId: _clarityProjectId,
-      logLevel: LogLevel.None,
-    );
-
     return ClarityWidget(
       app: MaterialApp(
         title: '이거 먹자!',
@@ -49,7 +53,7 @@ class _ReviewAIAppState extends State<ReviewAIApp> {
         home: const SplashScreen(),
         navigatorKey: navigatorKey,
       ),
-      clarityConfig: config,
+      clarityConfig: _clarityConfig,
     );
   }
 }
