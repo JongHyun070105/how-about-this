@@ -1,5 +1,75 @@
 # Changelog
 
+## [1.16.0](https://github.com/JongHyun070105/how-about-this/compare/v1.15.0...v1.16.0) (2026-12-22)
+
+
+### Features
+
+* **worker:** enable App Check enforcement and clean up unused KV/header config ([d31fe3b](https://github.com/JongHyun070105/how-about-this/commit/d31fe3b7ca517201fc1d8a3892be5205b2344734))
+
+
+### Bug Fixes
+
+* **android:** remove broad io.flutter keep rule that broke R8 deferred-components stripping ([02aaf4b](https://github.com/JongHyun070105/how-about-this/commit/02aaf4b246ab2346d5a6780727f9e2c43081bbe2))
+* app bugs, UI rebuild/memory perf, Worker App Check hardening, and Android/CI cleanup ([a2513d7](https://github.com/JongHyun070105/how-about-this/commit/a2513d7187074ccd9637ef6f166298c487bd2a3c))
+* **app,worker:** dependency bumps, UTF-8 JSON decoding, auth/cache/client lifecycle & rate-limiter error handling ([ae89336](https://github.com/JongHyun070105/how-about-this/commit/ae893365222acc800c48c432cf8c231060952ab3))
+* **app,worker:** harden App Check JWKS rotation, atomic storage writes, cache & config guards ([219fcd2](https://github.com/JongHyun070105/how-about-this/commit/219fcd2e96c99b81acfa21879a567219cad6fc63))
+* **app,worker:** harden App Check JWKS rotation, atomic storage writes, cache & config guards ([425568c](https://github.com/JongHyun070105/how-about-this/commit/425568c9a518e140117312543940b68bdd3b11f9))
+* **app,worker:** preserve UTF-8 JSON decoding, guard auth/cache/client lifecycle, and handle rate-limiter errors ([0f906fd](https://github.com/JongHyun070105/how-about-this/commit/0f906fd89fe8682510387a580256fb383ca62be5))
+* **app:** close HTTP clients on dispose, guard ad lifecycle, and remove sync disk I/O in UI ([d30741b](https://github.com/JongHyun070105/how-about-this/commit/d30741bd6dfe4588d1e0d3ee68d7594c7edf52a0))
+* **app:** enforce image validation, sync notification history, guard security errors, and dedup weather fetch ([d0d1f4c](https://github.com/JongHyun070105/how-about-this/commit/d0d1f4c00ff6aacfcf647525d87c2932dcf859b0))
+* **app:** guard async lifecycle, prevent false Crashlytics/file deletion, and batch preference writes ([c7f99ba](https://github.com/JongHyun070105/how-about-this/commit/c7f99bacb2994cfdac9c005f30884a5d48b4232a))
+* **app:** guard async lifecycle, prevent false Crashlytics/file deletion, and batch preference writes ([87d6a20](https://github.com/JongHyun070105/how-about-this/commit/87d6a20a0416be7b4d500b9c3461f4952723f5fa))
+* **app:** keep httpClientProvider alive for consumers and fix AdService showAd completer race ([880b25d](https://github.com/JongHyun070105/how-about-this/commit/880b25d27298744cb24cc2352e66c3747143eba2))
+* **app:** normalize empty streak categories, add store/map launch fallbacks, and guard screen lifecycles ([bb88f8b](https://github.com/JongHyun070105/how-about-this/commit/bb88f8b541be8c89d56903554577063bdb1b505e))
+* **app:** normalize empty streak categories, add store/map launch fallbacks, guard screen lifecycles & bump CLI deps ([c824a8d](https://github.com/JongHyun070105/how-about-this/commit/c824a8d84ce2524c52ebc0dc555214259f8c31ce))
+* **app:** prevent history race/data-loss, guard disposed providers, and batch daily usage writes ([ebc092d](https://github.com/JongHyun070105/how-about-this/commit/ebc092d4e50778814a900a030ef9d10e3b93fd76))
+* **auth,network,storage:** serialize auth storage, add 401 retry, and harden service caches ([8693700](https://github.com/JongHyun070105/how-about-this/commit/86937008bd25de28b06c4a704edc3fa90cc51d0b))
+* **ci,platform:** harden CI test concurrency, worker delete gate, release notes script, and mobile manifests ([4527529](https://github.com/JongHyun070105/how-about-this/commit/4527529de2e95a6ee22648a3ce5bfbf5b2b22769))
+* compare app update versions by semantic precedence ([507ee93](https://github.com/JongHyun070105/how-about-this/commit/507ee93173294351aebeb889f81f4b00cdde06c8))
+* defer notification permission and remove dead widgets ([11f1d09](https://github.com/JongHyun070105/how-about-this/commit/11f1d09890a381da67ff51feff3d0ce55aeda24d))
+* encode JWT payloads as UTF-8 ([3ad482d](https://github.com/JongHyun070105/how-about-this/commit/3ad482d24c39265c7e971c87d4d0c2fbdd33d730))
+* harden update/config parsing, splash lifecycle, and bump compatible deps ([bfbc71e](https://github.com/JongHyun070105/how-about-this/commit/bfbc71e2d079ff38feffa1d6f4b4e765bbd025b1))
+* harden update/config parsing, splash lifecycle, and bump compatible deps ([bb70d1b](https://github.com/JongHyun070105/how-about-this/commit/bb70d1bf450950c07c193f387fd637f21db57c9c))
+* harden Worker, CI/CD, mobile manifests, services, UI lifecycle, and test suite ([16b0e87](https://github.com/JongHyun070105/how-about-this/commit/16b0e87a125223ca55c6ebe05f0f41a9add1ba93))
+* history race & disposed provider safety, batched usage writes, and tooling updates ([5de979b](https://github.com/JongHyun070105/how-about-this/commit/5de979b71ceaa889cad26a3f0b5b5133fec91cf4))
+* keep usage date fallback on Korea time ([912aa9a](https://github.com/JongHyun070105/how-about-this/commit/912aa9ab9a7314b883ee285d3b41e3ff89ba7cb7))
+* **media,parser,notification:** fix square image resize, JSON trailing commas, notification persistence, and helpers ([6285640](https://github.com/JongHyun070105/how-about-this/commit/62856404d7a56ca0a46eacb9b785e08d5b69dc39))
+* **presentation:** block loading overlay taps, fix WeatherViewModel, SplashScreen, and recommendation flow ([0081c49](https://github.com/JongHyun070105/how-about-this/commit/0081c499d40dcbb3abdf599e2a3485aecdff107e))
+* refresh food insights for changed history ([69c6a43](https://github.com/JongHyun070105/how-about-this/commit/69c6a43ee903f445c7726bb8fc710790cfd4bdf8))
+* refresh food insights when history changes ([943d522](https://github.com/JongHyun070105/how-about-this/commit/943d5226a975c489ea198246ad6eb54c370e9258))
+* refresh food insights when history changes ([6da683b](https://github.com/JongHyun070105/how-about-this/commit/6da683b288f1fd35c34f38a16819a6813942e113))
+* request notifications only when enabled ([d8cd815](https://github.com/JongHyun070105/how-about-this/commit/d8cd815ab2d06cd8e9048af4ac86b31534ce1145))
+* **review:** address Codex PR [#195](https://github.com/JongHyun070105/how-about-this/issues/195) findings on App Check, AuthService, and ReviewViewModel ([a71ec05](https://github.com/JongHyun070105/how-about-this/commit/a71ec05abc20aedbe7d0047ac69c10bba7c0d7e6))
+* **security,ci,ui:** deep hardening across Worker, Flutter auth/quota/storage, UI, and CI/CD ([1f19d2e](https://github.com/JongHyun070105/how-about-this/commit/1f19d2e1a48452b540a93d937ec2d2765f256223))
+* **security,ci,ui:** deep hardening across Worker, Flutter auth/quota/storage, UI, and CI/CD ([c565c13](https://github.com/JongHyun070105/how-about-this/commit/c565c13d875809485e80805e3345ee9701a4df69))
+* **services:** guard ServerTimeService cache writes with generation counter ([980d0e4](https://github.com/JongHyun070105/how-about-this/commit/980d0e41840fa44eb96676a051a53448ed952ab1))
+* **services:** harden weather, server-time, and cache services and bump firebase-tools ([741c4cd](https://github.com/JongHyun070105/how-about-this/commit/741c4cd8c9023051e6409d6df81096d79d4322de))
+* **services:** harden weather, server-time, and cache services and bump firebase-tools ([853e93f](https://github.com/JongHyun070105/how-about-this/commit/853e93ff82236192096a26b49ede8d5b3c9792d1))
+* stabilize AI insight cache key ([0f8c514](https://github.com/JongHyun070105/how-about-this/commit/0f8c5145aef358bca9dbdb575fb8733674f0cfaf))
+* **state,concurrency:** harden AdService, search/review state, preferences, insight, and settings ([e746655](https://github.com/JongHyun070105/how-about-this/commit/e746655980fc1df48a91e2acf15cdca3d3b83b63))
+* **state,concurrency:** harden AdService, search/review state, preferences, insight, and settings ([ea6ec57](https://github.com/JongHyun070105/how-about-this/commit/ea6ec57a25e9566891a48bc9deb41342e8761909))
+* **ui,review:** harden ReviewViewModel, ReviewScreen, ReviewSelectionScreen, stats chart, and widget perf ([7b42a74](https://github.com/JongHyun070105/how-about-this/commit/7b42a74f36a8e74f7c74ccc83a60e93cc8d48ebc))
+* **ui:** fix invisible settings icon, clipboard newlines, null chip color, empty roulette guard & stale insight race ([1f361b6](https://github.com/JongHyun070105/how-about-this/commit/1f361b6bc841a1443b674c6901e50941e76ef039))
+* **ui:** fix invisible settings icon, clipboard newlines, null chip color, empty roulette guard, and stale insight race ([f0dc37e](https://github.com/JongHyun070105/how-about-this/commit/f0dc37e826435a00b71d733f75a931f2ce56f0cb))
+* **ui:** harden dialogs and recommendation tap lifecycle guards ([18c7856](https://github.com/JongHyun070105/how-about-this/commit/18c78560a53e354e0c94cb39892ef12989ca7871))
+* **ui:** harden dialogs and recommendation tap lifecycle guards ([bb3dcce](https://github.com/JongHyun070105/how-about-this/commit/bb3dcce30dfc1650567630af81d52528c63a3bdc))
+* update worker tooling and production deploy target ([765945d](https://github.com/JongHyun070105/how-about-this/commit/765945dde6099621c62d71cdbac84bc2a90aad46))
+* use Korea date for daily usage reset ([e2cd513](https://github.com/JongHyun070105/how-about-this/commit/e2cd513ccb95f39a5324c8c7f6f22f2df4b446bd))
+* **viewmodel:** abort recommendation flow when context unmounts across awaits ([998caef](https://github.com/JongHyun070105/how-about-this/commit/998caef7850a7eae210b26de9a5b2234d35bcd38))
+* **worker:** harden App Check JWKS backoff/config/logging, food-insight trim, cache isolation, and stream cleanup ([17b9ee4](https://github.com/JongHyun070105/how-about-this/commit/17b9ee49b09f381669cf72e0136a33f36b890eed))
+* **worker:** harden async error handling, upstream status mapping, validation, and App Check ([0a9b432](https://github.com/JongHyun070105/how-about-this/commit/0a9b4322fd75dabfbd1205a4d6a206c4291229ba))
+* **worker:** isolate food insight cache keys and enforce upstream fetch timeouts ([f679395](https://github.com/JongHyun070105/how-about-this/commit/f6793950a4dafbf2c351c75e55d13bf3551d0458))
+* **worker:** record JWKS forced-refresh attempt before fetch to enforce cooldown on failures ([5352c14](https://github.com/JongHyun070105/how-about-this/commit/5352c14d119b08658248923a38580e66e5ad008e))
+
+
+### Performance Improvements
+
+* **app:** parallelize auth init, reuse regexes, and improve cache LRU eviction ([8c6a797](https://github.com/JongHyun070105/how-about-this/commit/8c6a797a000dddb5849d6a0f17fc9623fd93ca9e))
+* **assets:** optimize embedded PNGs in category SVGs and remove unused images ([e46479f](https://github.com/JongHyun070105/how-about-this/commit/e46479fb686d195dbe406a33f512015dd5fde9fa))
+* **ui:** avoid ReviewScreen keystroke rebuilds, stop SplashScreen SVG string leak, and cache AppTheme ([5ef1077](https://github.com/JongHyun070105/how-about-this/commit/5ef10777ebc3384798b754b04e2a75d0ced6ead8))
+* **ui:** share single shimmer AnimationController in SkeletonList/SkeletonGrid ([6ccb3fb](https://github.com/JongHyun070105/how-about-this/commit/6ccb3fbf0f8a37f913ad84cd9f66afb8967754f5))
+
 ## [1.15.0](https://github.com/JongHyun070105/how-about-this/compare/v1.14.0...v1.15.0) (2026-10-17)
 
 
