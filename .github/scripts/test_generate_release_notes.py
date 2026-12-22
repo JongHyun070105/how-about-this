@@ -131,6 +131,23 @@ class GenerateReleaseNotesSecurityTest(unittest.TestCase):
             (None, None),
         )
 
+    def test_fallback_prioritizes_recent_commits_over_stale_release_notes_md(self):
+        stale_md = "### 1. 오래된 v1.15.0 항목\n### 2. 또 다른 오래된 항목\n"
+        commits = [
+            "chore: internal tooling",
+            "feat(worker): App Check 강화",
+            "perf(ui): 화면 리빌드 최적화",
+            "fix(app): 알림 동기화 수정",
+            "fix(app): 알림 동기화 수정",
+        ]
+        ko, en = generate_release_notes.generate_fallback_notes(commits, stale_md)
+        self.assertEqual(
+            ko,
+            "• 새로운 기능: App Check 강화\n• 성능 개선: 화면 리빌드 최적화\n• 개선 사항: 알림 동기화 수정",
+        )
+        self.assertNotIn("오래된 v1.15.0", ko)
+        self.assertTrue(en)
+
 
 if __name__ == "__main__":
     unittest.main()

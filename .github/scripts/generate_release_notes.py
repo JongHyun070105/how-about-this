@@ -131,30 +131,35 @@ JSON 스키마:
 
 def generate_fallback_notes(commits, md_content):
     ko_lines = []
-    en_lines = []
+    seen = set()
 
-    # 1. Parse from RELEASE_NOTES.md section titles (### 1. ..., ### 2. ...)
-    if md_content:
+    # 1. Prioritize recent Conventional Commits so release notes stay current
+    # even when GEMINI_API_KEY is unset and RELEASE_NOTES.md is older.
+    for c in commits:
+        match = re.match(r"^(feat|fix|perf)(?:\([^)]+\))?!?:\s*(.+)$", c.strip())
+        if not match:
+            continue
+        kind, msg = match.group(1), match.group(2).strip()
+        if not msg or msg in seen:
+            continue
+        seen.add(msg)
+        if kind == "feat":
+            ko_lines.append(f"• 새로운 기능: {msg}")
+        elif kind == "perf":
+            ko_lines.append(f"• 성능 개선: {msg}")
+        else:
+            ko_lines.append(f"• 개선 사항: {msg}")
+        if len(ko_lines) >= 4:
+            break
+
+    # 2. Fallback to RELEASE_NOTES.md section titles when no conventional commits match
+    if not ko_lines and md_content:
         for line in md_content.splitlines():
             line_s = line.strip()
-            # Match '### 1. 🤖 최신 차세대 AI 모델 도입 ...'
             if re.match(r"^###\s+\d+\.\s+", line_s):
                 title = re.sub(r"^###\s+\d+\.\s+", "", line_s)
-                # Remove emojis for cleaner text if needed, or keep them
                 if title and len(ko_lines) < 4:
                     ko_lines.append(f"• {title}")
-
-    # 2. Fallback to Conventional Commits
-    if not ko_lines:
-        for c in commits:
-            if c.startswith("feat"):
-                msg = c.split(":", 1)[-1].strip()
-                ko_lines.append(f"• 새로운 기능: {msg}")
-            elif c.startswith("fix"):
-                msg = c.split(":", 1)[-1].strip()
-                ko_lines.append(f"• 개선 사항: {msg}")
-            if len(ko_lines) >= 4:
-                break
 
     # 3. Default fallback
     if not ko_lines:
