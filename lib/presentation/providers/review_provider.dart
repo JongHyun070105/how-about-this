@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:review_ai/core/utils/logger_service.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:review_ai/presentation/providers/review_state.dart';
+import 'package:review_ai/services/notification_service.dart';
 import 'package:review_ai/services/persistent_storage_service.dart';
 
 // 리뷰 기록 항목을 위한 데이터 모델
@@ -139,13 +141,31 @@ final reviewStylesProvider = Provider<List<String>>(
 
 class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
   final PersistentStorageService _storageService;
+  final Future<void> Function(List<ReviewHistoryEntry>)? _onHistoryUpdated;
   static const String _historyFile = 'review_history.json';
   Future<void> _operationQueue = Future<void>.value();
+  late final Future<void> _initialLoad;
 
-  ReviewHistoryNotifier({PersistentStorageService? storageService})
-    : _storageService = storageService ?? PersistentStorageService(),
-      super([]) {
-    loadHistory();
+  ReviewHistoryNotifier({
+    PersistentStorageService? storageService,
+    Future<void> Function(List<ReviewHistoryEntry>)? onHistoryUpdated,
+  }) : _storageService = storageService ?? PersistentStorageService(),
+       _onHistoryUpdated = onHistoryUpdated,
+       super([]) {
+    _initialLoad = loadHistory();
+  }
+
+  /// 최초 디스크 로드가 완료될 때 완료되는 Future
+  Future<void> get initialized => _initialLoad;
+
+  void _syncHistorySideEffects(List<ReviewHistoryEntry> entries) {
+    final callback = _onHistoryUpdated;
+    if (callback == null) return;
+    unawaited(
+      callback(entries).catchError((Object e) {
+        LoggerService.e('Review history side-effect sync failed: $e');
+      }),
+    );
   }
 
   Future<T> _enqueue<T>(Future<T> Function() action) {
@@ -165,6 +185,7 @@ class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
       if (historyJson == null) {
         LoggerService.d('📂 리뷰 히스토리 없음 (처음 실행 또는 삭제됨)');
         state = [];
+        _syncHistorySideEffects(state);
         return;
       }
 
@@ -180,6 +201,7 @@ class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
       }
       LoggerService.i('📂 리뷰 히스토리 로드 완료: ${entries.length}개');
       state = entries;
+      _syncHistorySideEffects(entries);
     } catch (e, st) {
       LoggerService.e('리뷰 히스토리 로드 오류 (데이터 보존): $e', e, st);
       if (mounted) {
@@ -215,6 +237,7 @@ class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
         );
         if (mounted) {
           state = currentHistory;
+          _syncHistorySideEffects(currentHistory);
         }
       } else {
         LoggerService.d('중복 리뷰 감지, 저장하지 않음');
@@ -236,6 +259,7 @@ class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
       await _storageService.setValue(_historyFile, 'history', historyJson);
       if (mounted) {
         state = currentHistory;
+        _syncHistorySideEffects(currentHistory);
       }
     } catch (e) {
       LoggerService.e('Error deleting review from history: $e');
@@ -247,6 +271,7 @@ class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
       await _storageService.clearFile(_historyFile);
       if (mounted) {
         state = [];
+        _syncHistorySideEffects(state);
       }
     } catch (e) {
       LoggerService.e('Error clearing review history: $e');
@@ -256,7 +281,10 @@ class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
 
 final reviewHistoryProvider =
     StateNotifierProvider<ReviewHistoryNotifier, List<ReviewHistoryEntry>>(
-      (ref) => ReviewHistoryNotifier(),
+      (ref) => ReviewHistoryNotifier(
+        onHistoryUpdated: (history) =>
+            NotificationService().updatePersonalizedMessages(history),
+      ),
     );
 
 void resetAllProviders(WidgetRef ref) {

@@ -238,6 +238,8 @@ class SecurityInitializer {
       message = '디버거가 연결되어 있어 앱을 종료합니다.';
     } else if (result.isEmulator && !EnvironmentConfig.isDevelopment) {
       message = '에뮬레이터 환경에서는 앱을 실행할 수 없습니다.';
+    } else if (result.error != null || !result.isSecure) {
+      message = '보안 검증 중 오류가 발생했습니다. 앱을 다시 실행하거나 공식 스토어에서 재설치해주세요.';
     }
 
     if (message.isNotEmpty) {

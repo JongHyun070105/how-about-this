@@ -140,8 +140,17 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   @override
   Widget build(BuildContext context) {
     final responsive = Responsive(context);
-    final reviewState = ref.watch(reviewProvider);
-    final isLoading = reviewState.isLoading;
+    final isLoading = ref.watch(reviewProvider.select((s) => s.isLoading));
+    final bool isValid = ref.watch(
+      reviewProvider.select(
+        (s) =>
+            s.foodName.trim().isNotEmpty &&
+            s.deliveryRating > 0 &&
+            s.tasteRating > 0 &&
+            s.portionRating > 0 &&
+            s.priceRating > 0,
+      ),
+    );
 
     // foodName 변경 → 텍스트 필드 동기화 (커서 위치 보존)
     ref.listen(reviewProvider.select((s) => s.foodName), (_, next) {
@@ -166,13 +175,6 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         });
       }
     });
-
-    final bool isValid =
-        reviewState.foodName.trim().isNotEmpty &&
-        reviewState.deliveryRating > 0 &&
-        reviewState.tasteRating > 0 &&
-        reviewState.portionRating > 0 &&
-        reviewState.priceRating > 0;
 
     return PopScope(
       canPop: !isLoading,

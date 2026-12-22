@@ -3,13 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 
 class AppTheme {
-  static ThemeData light() {
-    return _buildLightTheme();
-  }
+  static final ThemeData _lightTheme = _buildLightTheme();
+  static final ThemeData _darkTheme = _buildDarkTheme();
 
-  static ThemeData dark() {
-    return _buildDarkTheme();
-  }
+  static ThemeData light() => _lightTheme;
+
+  static ThemeData dark() => _darkTheme;
 
   static ThemeData _buildLightTheme() {
     return ThemeData(

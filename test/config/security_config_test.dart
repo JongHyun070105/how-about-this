@@ -1,6 +1,8 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:review_ai/config/security_config.dart';
 import 'package:review_ai/config/environment_config.dart';
+import 'package:review_ai/presentation/screens/security_block_screen.dart';
 
 void main() {
   group('SecurityConfig', () {
@@ -104,6 +106,32 @@ void main() {
 
       // 개발 환경 보안 판단: !rooted && appIntegrity
       expect(result.isSecure, isTrue);
+    });
+
+    testWidgets('런타임 보안 검사 예외로 isSecure가 false여도 SecurityBlockScreen으로 이동한다', (
+      tester,
+    ) async {
+      BuildContext? capturedContext;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) {
+              capturedContext = context;
+              return const Scaffold(body: Text('Splash'));
+            },
+          ),
+        ),
+      );
+
+      final result = SecurityCheckResult()
+        ..isSecure = false
+        ..error = 'unexpected platform error';
+
+      await SecurityInitializer.handleSecurityThreat(capturedContext!, result);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SecurityBlockScreen), findsOneWidget);
+      expect(find.textContaining('보안 검증 중 오류가 발생했습니다'), findsOneWidget);
     });
   });
 }

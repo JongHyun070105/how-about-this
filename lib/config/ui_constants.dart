@@ -34,8 +34,8 @@ class UiConstants {
   static const Duration snackBarMedium = Duration(seconds: 3);
   static const Duration snackBarLong = Duration(seconds: 4);
 
-  // 이미지 제한
-  static const int maxImageSizeMB = 10;
+  // 이미지 제한 (ApiProxyService 4MB 제한과 일치)
+  static const int maxImageSizeMB = 4;
   static const int imageQuality = 90;
   static const double maxImageDimension = 1200.0;
 }

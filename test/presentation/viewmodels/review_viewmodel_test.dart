@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart' show Mock;
+import 'package:review_ai/domain/repositories/review_repository.dart';
 import 'package:review_ai/domain/usecases/generate_review_usecase.dart';
 import 'package:review_ai/presentation/providers/app_providers.dart';
 import 'package:review_ai/presentation/providers/dependency_injection.dart';
@@ -12,10 +14,28 @@ import 'package:review_ai/services/ad_service.dart';
 import 'package:review_ai/services/remote_config_service.dart';
 import 'package:review_ai/services/usage_tracking_service.dart';
 
+class _FakeReviewRepository extends Mock implements ReviewRepository {
+  final bool validImage;
+  int validateCalls = 0;
+
+  _FakeReviewRepository({this.validImage = true});
+
+  @override
+  Future<bool> validateImage(File image) async {
+    validateCalls++;
+    return validImage;
+  }
+}
+
 class _GenerateReviewUseCaseFake extends Mock implements GenerateReviewUseCase {
   final Future<List<String>> Function()? onCall;
+  final _FakeReviewRepository _repo;
 
-  _GenerateReviewUseCaseFake({this.onCall});
+  _GenerateReviewUseCaseFake({this.onCall, bool validImage = true})
+    : _repo = _FakeReviewRepository(validImage: validImage);
+
+  @override
+  ReviewRepository get repository => _repo;
 
   @override
   Future<List<String>> call({
@@ -326,6 +346,94 @@ void main() {
 
     await runCase(reviews: ['오류: 이미지를 처리할 수 없습니다.'], expectSuccess: false);
     await runCase(reviews: ['주문 오류 없이 따뜻하고 바삭하게 잘 왔어요!'], expectSuccess: true);
+  });
+
+  testWidgets('부적절한 이미지는 음식명이 입력되어 있어도 광고 전에 차단한다', (tester) async {
+    final useCase = _GenerateReviewUseCaseFake(validImage: false);
+    final adService = _FakeAdService(showResult: true);
+    final container = ProviderContainer(
+      overrides: [
+        generateReviewUseCaseProvider.overrideWithValue(useCase),
+        usageTrackingServiceProvider.overrideWithValue(
+          _FakeUsageTrackingService(reached: false),
+        ),
+        adServiceProvider.overrideWith((ref) => adService),
+      ],
+    );
+    BuildContext? buildContext;
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) {
+              buildContext = context;
+              return const Scaffold(body: SizedBox.shrink());
+            },
+          ),
+        ),
+      ),
+    );
+
+    final notifier = container.read(reviewProvider.notifier);
+    notifier.setFoodName('치킨');
+    notifier.setImage(File('dummy_non_food.jpg'));
+    notifier.setDeliveryRating(5);
+    notifier.setTasteRating(5);
+    notifier.setPortionRating(5);
+    notifier.setPriceRating(5);
+
+    await container
+        .read(reviewViewModelProvider.notifier)
+        .generateReviews(buildContext!);
+    await tester.pumpAndSettle();
+
+    expect(useCase._repo.validateCalls, 1);
+    expect(find.text('부적절한 이미지'), findsOneWidget);
+    expect(container.read(reviewProvider).isLoading, isFalse);
+    container.dispose();
+  });
+
+  testWidgets('공백만 입력된 음식명은 입력 검증에서 차단한다', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        generateReviewUseCaseProvider.overrideWithValue(
+          _GenerateReviewUseCaseFake(),
+        ),
+      ],
+    );
+    BuildContext? buildContext;
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) {
+              buildContext = context;
+              return const Scaffold(body: SizedBox.shrink());
+            },
+          ),
+        ),
+      ),
+    );
+
+    final notifier = container.read(reviewProvider.notifier);
+    notifier.setFoodName('   ');
+    notifier.setDeliveryRating(5);
+    notifier.setTasteRating(5);
+    notifier.setPortionRating(5);
+    notifier.setPriceRating(5);
+
+    await container
+        .read(reviewViewModelProvider.notifier)
+        .generateReviews(buildContext!);
+    await tester.pumpAndSettle();
+
+    expect(find.text('입력 오류'), findsOneWidget);
+    expect(container.read(reviewProvider).isLoading, isFalse);
+    container.dispose();
   });
 }
 

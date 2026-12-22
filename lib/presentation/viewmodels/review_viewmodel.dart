@@ -52,11 +52,8 @@ class ReviewViewModel extends StateNotifier<ReviewState> {
       if (imageFile != null) {
         // 이미지 검증 진행
         final isValid = await validateImage(imageFile);
-        final currentFoodName = _ref.read(reviewProvider).foodName.trim();
-        final hasValidFoodName =
-            currentFoodName.isNotEmpty && currentFoodName != 'NOT_FOOD';
 
-        if (!isValid && !hasValidFoodName) {
+        if (!isValid) {
           if (!context.mounted) return;
           showAppDialog(
             context,
@@ -209,7 +206,7 @@ class ReviewViewModel extends StateNotifier<ReviewState> {
   bool _validateInputs(BuildContext context) {
     final reviewState = _ref.read(reviewProvider);
 
-    if (reviewState.foodName.isEmpty ||
+    if (reviewState.foodName.trim().isEmpty ||
         reviewState.deliveryRating == 0 ||
         reviewState.tasteRating == 0 ||
         reviewState.portionRating == 0 ||

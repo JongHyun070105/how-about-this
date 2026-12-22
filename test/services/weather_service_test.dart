@@ -310,6 +310,27 @@ void main() {
       );
       expect(calls, 2);
     });
+
+    test('동일 좌표 동시 요청은 하나의 네트워크 호출을 공유(in-flight deduplication)해야 함', () async {
+      final completer = Completer<http.Response>();
+      var calls = 0;
+      final mockClient = MockClient((request) {
+        calls++;
+        return completer.future;
+      });
+
+      final service = WeatherService(client: mockClient);
+      service.mockDistanceBetween = (lat1, lng1, lat2, lng2) => 0.0;
+
+      final f1 = service.getCurrentWeather(37.5665, 126.9780);
+      final f2 = service.getCurrentWeather(37.5665, 126.9780);
+
+      completer.complete(http.Response(jsonEncode(mockWeatherResponse), 200));
+
+      final results = await Future.wait([f1, f2]);
+      expect(results, [WeatherCondition.rain, WeatherCondition.rain]);
+      expect(calls, 1);
+    });
   });
 }
 

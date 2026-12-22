@@ -268,5 +268,42 @@ void main() {
       expect(notifier.state.map((e) => e.foodName).toList(), ['피자']);
       notifier.dispose();
     });
+
+    test('로드/추가/삭제/초기화 시 onHistoryUpdated 콜백이 최신 히스토리로 동기화된다', () async {
+      final storage = _DelayedStorageService();
+      final syncedCounts = <int>[];
+      final notifier = ReviewHistoryNotifier(
+        storageService: storage,
+        onHistoryUpdated: (entries) async {
+          syncedCounts.add(entries.length);
+        },
+      );
+
+      storage.loadGate.complete();
+      await notifier.initialized;
+      await Future<void>.delayed(Duration.zero);
+      expect(syncedCounts, [0]);
+
+      final createdAt = DateTime(2026, 12, 22, 12, 0);
+      await notifier.addReview(
+        ReviewHistoryEntry(
+          foodName: '김치찌개',
+          category: '한식',
+          deliveryRating: 5,
+          tasteRating: 5,
+          portionRating: 5,
+          priceRating: 5,
+          reviewStyle: '재미있게',
+          generatedReviews: const ['맛있어요'],
+          createdAt: createdAt,
+        ),
+      );
+      await notifier.deleteReview(createdAt);
+      await notifier.clearHistory();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(syncedCounts, [0, 1, 0, 0]);
+      notifier.dispose();
+    });
   });
 }

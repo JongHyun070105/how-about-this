@@ -821,3 +821,136 @@ test("production wrangler config enforces App Check without unused KV or legacy 
   assert.ok(allowedHeaders.includes("x-firebase-appcheck"));
   assert.ok(!allowedHeaders.includes("x-app-token"));
 });
+
+test("App Check stale JWKS fallback applies cooldown backoff and missing config surfaces as 500", async (t) => {
+  resetAppCheckJwksCacheForTesting();
+  t.after(() => resetAppCheckJwksCacheForTesting());
+
+  const pair = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"],
+  );
+  const jwk = { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "kid-backoff", kty: "RSA" };
+
+  let nowMs = 1_700_000_000_000;
+  t.mock.method(Date, "now", () => nowMs);
+
+  let fetches = 0;
+  let shouldFail = false;
+  t.mock.method(globalThis, "fetch", async () => {
+    fetches++;
+    if (shouldFail) return new Response("down", { status: 503 });
+    return new Response(JSON.stringify({ keys: [jwk] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=120" },
+    });
+  });
+
+  const env = {
+    APP_CHECK_ENFORCEMENT: "enforce",
+    FIREBASE_PROJECT_NUMBER: "123456789",
+    FIREBASE_APP_IDS: "1:123456789:android:abc",
+    JWT_SECRET: SECRET,
+    MIN_APP_VERSION: "1.0.0",
+  };
+  const token = await createSignedAppCheckToken({
+    kid: "kid-backoff",
+    privateKey: pair.privateKey,
+    projectNumber: "123456789",
+    appId: "1:123456789:android:abc",
+    nowSeconds: Math.floor(nowMs / 1000),
+  });
+
+  // Prime cache
+  await verifyFirebaseAppCheckToken(token, env);
+  assert.equal(fetches, 1);
+
+  // Expire TTL and fail upstream -> 1 failed fetch + stale fallback with 60s backoff
+  nowMs += 130_000;
+  shouldFail = true;
+  await verifyFirebaseAppCheckToken(token, env);
+  assert.equal(fetches, 2);
+
+  // Follow-up request within 60s backoff window should NOT hammer failing JWKS endpoint
+  nowMs += 10_000;
+  await verifyFirebaseAppCheckToken(token, env);
+  assert.equal(fetches, 2);
+
+  // Missing FIREBASE_PROJECT_NUMBER / FIREBASE_APP_IDS in enforce mode should NOT be masked as 401
+  const misconfiguredEnv = {
+    APP_CHECK_ENFORCEMENT: "enforce",
+    JWT_SECRET: SECRET,
+    RATE_LIMITER: {
+      idFromName: (name) => name,
+      get: () => ({
+        fetch: async () => new Response(JSON.stringify({ allowed: true, retryAfter: 0 }), { status: 200 }),
+      }),
+    },
+  };
+  const misconfiguredRes = await worker.fetch(
+    new Request("https://worker.test/api/auth/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Firebase-AppCheck": token },
+      body: JSON.stringify({ deviceId: "dev-1", appVersion: "1.15.0" }),
+    }),
+    misconfiguredEnv,
+    { waitUntil: () => {} },
+  );
+  assert.equal(misconfiguredRes.status, 500);
+});
+
+test("handleFoodInsight rejects whitespace-only responses and Cache API failures do not break proxies", async (t) => {
+  const token = await generateJWT({ type: "access", deviceId: "dev-1", deviceHash: "hash-ws" }, SECRET, 60);
+  const originalCaches = Object.getOwnPropertyDescriptor(globalThis, "caches");
+  t.after(() => {
+    if (originalCaches) Object.defineProperty(globalThis, "caches", originalCaches);
+    else delete globalThis.caches;
+  });
+
+  let putCalled = 0;
+  const pendingWaitUntil = [];
+  globalThis.caches = {
+    default: {
+      match: async () => { throw new Error("cache read failed"); },
+      put: async () => { putCalled++; throw new Error("cache write failed"); },
+    },
+  };
+
+  const env = {
+    JWT_SECRET: SECRET,
+    OPEN_WEATHER_MAP_API_KEY: "test-key",
+    GEMINI_PROXY_V2: {
+      idFromName: (name) => name,
+      get: () => ({
+        fetch: async () => jsonResponse({ candidates: [{ content: { parts: [{ text: "   \n\t  " }] } }] }, 200),
+      }),
+    },
+  };
+
+  // Whitespace-only AI insight is rejected with 502 and never cached
+  const insightRes = await handleFoodInsight(
+    new Request("https://worker.test/api/food-insight", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ categoryFrequency: { "한식": 1 }, topFoods: [{ foodName: "김치찌개", count: 1 }] }),
+    }),
+    env,
+    { waitUntil: (p) => pendingWaitUntil.push(p) },
+  );
+  assert.equal(insightRes.status, 502);
+  assert.equal(putCalled, 0);
+
+  // Cache match/put failures do not break weather proxy
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ weather: [{ main: "Clear" }] }), { status: 200 }));
+  const weatherRes = await handleWeatherProxy(
+    new Request("https://worker.test/weather?lat=37.5&lon=127.0", {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    env,
+    { waitUntil: (p) => pendingWaitUntil.push(p) },
+  );
+  assert.equal(weatherRes.status, 200);
+  await Promise.all(pendingWaitUntil);
+  assert.equal(putCalled, 1);
+});

@@ -17,6 +17,10 @@ class FakeLocationService implements LocationService {
   }
 
   @override
+  Future<LocationPermissionStatus> checkLocationPermission() async =>
+      LocationPermissionStatus.always;
+
+  @override
   Future<LocationPermissionStatus> requestLocationPermission() async =>
       LocationPermissionStatus.always;
 
@@ -136,7 +140,8 @@ void main() {
     final data = state.value!;
     expect(data.condition, WeatherCondition.unknown);
     expect(data.message, '날씨 정보를 불러오지 못했어요.');
-    expect(data.errorMessage, 'Exception: Weather API failed');
+    expect(data.errorMessage, isNotNull);
+    expect(data.errorMessage, isNot(contains('Exception:')));
   });
 
   test('build handles null location (e.g. timeout fallback)', () async {

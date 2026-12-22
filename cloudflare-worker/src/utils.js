@@ -214,6 +214,7 @@ export async function checkRateLimit(env, clientId, policy) {
     body: JSON.stringify({ limit: policy.limit, windowSeconds: policy.windowSeconds }),
   });
   if (response.status !== 200 && response.status !== 429) {
+    await response.body?.cancel();
     throw new Error("Rate limiter unavailable");
   }
   return response.json();
