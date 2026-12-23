@@ -11,7 +11,10 @@ import 'package:review_ai/presentation/widgets/settings/cache_clear_tile.dart';
 ///
 /// 점심/저녁 알림 및 캐시 관리 설정 UI입니다.
 class SettingsSheet extends StatefulWidget {
-  const SettingsSheet({super.key});
+  final NotificationService? notificationService;
+  final CacheService? cacheService;
+
+  const SettingsSheet({super.key, this.notificationService, this.cacheService});
 
   static Future<void> show(BuildContext context) {
     return showModalBottomSheet(
@@ -27,8 +30,8 @@ class SettingsSheet extends StatefulWidget {
 }
 
 class _SettingsSheetState extends State<SettingsSheet> {
-  final NotificationService _notificationService = NotificationService();
-  final CacheService _cacheService = CacheService();
+  late final NotificationService _notificationService;
+  late final CacheService _cacheService;
 
   bool _lunchEnabled = false;
   bool _dinnerEnabled = false;
@@ -39,6 +42,8 @@ class _SettingsSheetState extends State<SettingsSheet> {
   @override
   void initState() {
     super.initState();
+    _notificationService = widget.notificationService ?? NotificationService();
+    _cacheService = widget.cacheService ?? CacheService();
     _loadSettings();
   }
 
