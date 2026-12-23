@@ -218,30 +218,6 @@ class ConfigService {
     }
   }
 
-  /// 캐시 초기화 (앱 시작 시 백그라운드에서 실행)
-  static Future<void> initialize() async {
-    try {
-      LoggerService.d('ConfigService initializing...');
-
-      // 백그라운드에서 설정 가져오기
-      unawaited(
-        getAdMobConfig()
-            .then((_) {
-              LoggerService.i('ConfigService initialized');
-            })
-            .catchError((e, stack) {
-              LoggerService.e(
-                'ConfigService initialization failed: $e',
-                e,
-                stack,
-              );
-            }),
-      );
-    } catch (e, stack) {
-      LoggerService.e('ConfigService initialization error: $e', e, stack);
-    }
-  }
-
   /// Clarity 프로젝트 ID 가져오기
   static Future<String> getClarityProjectId() async {
     try {

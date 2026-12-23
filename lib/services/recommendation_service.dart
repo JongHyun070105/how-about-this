@@ -1,21 +1,11 @@
-import 'package:review_ai/utils/gemini_response_parser.dart';
-import 'package:review_ai/data/models/food_recommendation.dart';
-import 'package:review_ai/core/exceptions.dart';
-import 'package:review_ai/services/api_proxy_service.dart';
-import 'package:review_ai/config/api_config.dart';
-import 'package:review_ai/data/datasources/recommendation_local_data_source.dart';
-import 'user_preference_service.dart';
 import 'dart:math';
-import 'package:review_ai/core/utils/logger_service.dart';
 
-import 'package:http/http.dart' as http;
+import 'package:review_ai/core/utils/logger_service.dart';
+import 'package:review_ai/data/models/food_recommendation.dart';
 import 'package:review_ai/services/weather_service.dart';
+import 'user_preference_service.dart';
 
 class RecommendationService {
-  // HTTP Client 싱글톤 (재사용)
-  static final http.Client _httpClient = http.Client();
-  static final RecommendationLocalDataSource _localDataSource =
-      RecommendationLocalDataSourceImpl();
   static final Random _random = Random();
   static const List<String> _defaultReasons = [
     '오늘은 이 메뉴가 유난히 맛있어 보이네요! 🤤',
@@ -24,75 +14,6 @@ class RecommendationService {
     '오늘의 행운의 메뉴입니다! 🍀',
     '탁월한 선택이 될 거예요!',
   ];
-
-  static Future<List<FoodRecommendation>> getFoodRecommendations({
-    required String category,
-  }) async {
-    final normalizedCategory = category.trim();
-
-    // 캐시 확인 (RecommendationLocalDataSource에 위임)
-    final cachedData = await _localDataSource.getCachedRecommendations(
-      normalizedCategory,
-    );
-    if (cachedData != null) {
-      LoggerService.d(
-        'Serving recommendation from cache for category: [$normalizedCategory]',
-      );
-      return cachedData;
-    }
-
-    LoggerService.d(
-      'Cache miss for category: [$normalizedCategory]. Fetching from API.',
-    );
-
-    final apiProxyService = ApiProxyService(_httpClient, ApiConfig.proxyUrl);
-
-    // 최근 7일간 먹은 음식 가져오기
-    final history = await UserPreferenceService.getFoodSelectionHistory();
-    final sevenDaysAgo = DateTime.now().subtract(const Duration(days: 7));
-    final recentFoods = history
-        .where((s) => s.selectedAt.isAfter(sevenDaysAgo))
-        .map((s) => s.foodName)
-        .toSet() // 중복 제거
-        .toList();
-
-    LoggerService.d('Recent foods (last 7 days): ${recentFoods.length} items');
-
-    // 개인화 추천 사용 (타 카테고리 혼동 방지)
-    final prompt = await apiProxyService.buildPersonalizedRecommendationPrompt(
-      category: category,
-      recentFoods: recentFoods,
-    );
-
-    try {
-      final response = await apiProxyService.generateContent(prompt);
-
-      // 공통 파서를 사용하여 응답 파싱
-      final recommendations = GeminiResponseParser.parseRecommendations(
-        response,
-      );
-
-      // 캐시 저장 (RecommendationLocalDataSource에 위임)
-      await _localDataSource.cacheRecommendations(
-        normalizedCategory,
-        recommendations,
-      );
-
-      return recommendations;
-    } catch (e, stackTrace) {
-      LoggerService.e('Gemini API 호출 또는 파싱 오류: $e');
-      LoggerService.d('Stack trace: $stackTrace');
-
-      if (e is NetworkException) {
-        throw NetworkException('네트워크 연결을 확인해주세요.');
-      } else if (e is ParsingException) {
-        throw ParsingException('응답 처리 중 오류가 발생했습니다.');
-      } else if (e is GeminiApiException) {
-        rethrow; // 이미 적절한 메시지가 있으므로 그대로 전달
-      }
-      throw ApiException('음식 추천을 받아오는 데 실패했습니다.');
-    }
-  }
 
   static ({FoodRecommendation food, String reason}) pickSmartFood(
     List<FoodRecommendation> foods,

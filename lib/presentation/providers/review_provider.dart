@@ -286,7 +286,3 @@ final reviewHistoryProvider =
             NotificationService().updatePersonalizedMessages(history),
       ),
     );
-
-void resetAllProviders(WidgetRef ref) {
-  ref.read(reviewProvider.notifier).reset();
-}
