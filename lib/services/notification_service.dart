@@ -30,6 +30,18 @@ class NotificationService {
 
   /// 권한 요청 중복 방지 플래그
   bool _isRequestingPermission = false;
+  bool _timeZoneInitialized = false;
+
+  void _ensureTimeZoneInitialized() {
+    if (_timeZoneInitialized) return;
+    try {
+      tz_data.initializeTimeZones();
+      tz.setLocalLocation(tz.getLocation('Asia/Seoul'));
+      _timeZoneInitialized = true;
+    } catch (e, stack) {
+      LoggerService.e('타임존 초기화 실패', e, stack);
+    }
+  }
 
   /// SharedPreferences 캐시
   SharedPreferences? _prefs;
@@ -99,14 +111,8 @@ class NotificationService {
   static const int _dinnerMinute = 0;
 
   /// 알림 서비스 초기화
-  Future<void> initialize() async {
-    // 타임존 초기화
-    try {
-      tz_data.initializeTimeZones();
-      tz.setLocalLocation(tz.getLocation('Asia/Seoul'));
-    } catch (e, stack) {
-      LoggerService.e('타임존 초기화 실패', e, stack);
-    }
+  Future<void> initialize() => _runSerialized(() async {
+    _ensureTimeZoneInitialized();
 
     // Android 설정
     const androidSettings = AndroidInitializationSettings(
@@ -132,7 +138,7 @@ class NotificationService {
 
     // 저장된 알림 설정에 따라 알림 예약
     await _restoreNotifications();
-  }
+  });
 
   /// 알림 탭 시 처리
   void _onNotificationTapped(NotificationResponse response) {
@@ -320,6 +326,7 @@ class NotificationService {
 
   /// 다음 알림 시간 계산
   tz.TZDateTime _nextInstanceOfTime(int hour, int minute) {
+    _ensureTimeZoneInitialized();
     final now = tz.TZDateTime.now(tz.local);
     var scheduledDate = tz.TZDateTime(
       tz.local,

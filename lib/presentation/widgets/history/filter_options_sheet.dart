@@ -138,14 +138,19 @@ class _FilterOptionsSheetState extends State<FilterOptionsSheet> {
                         final rating = index + 1;
                         final isSelected = _selectedRatingFilter == rating;
                         return ChoiceChip(
-                          label: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: List.generate(
-                              rating,
-                              (starIndex) => const Icon(
-                                Icons.star,
-                                color: Colors.amber,
-                                size: 16,
+                          label: Semantics(
+                            label: '$rating점 필터',
+                            child: ExcludeSemantics(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: List.generate(
+                                  rating,
+                                  (starIndex) => const Icon(
+                                    Icons.star,
+                                    color: Colors.amber,
+                                    size: 16,
+                                  ),
+                                ),
                               ),
                             ),
                           ),

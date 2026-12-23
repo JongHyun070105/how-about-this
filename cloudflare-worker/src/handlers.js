@@ -166,12 +166,16 @@ export async function handleGeminiProxy(request, env) {
 
   const id = env.GEMINI_PROXY_V2.idFromName("US_PROXY");
   const stub = env.GEMINI_PROXY_V2.get(id, { locationHint: "wnam" });
-  // Strip client Authorization/headers and forward only the validated JSON payload
-  const sanitizedRequest = new Request("https://gemini-proxy.internal/generate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(normalized),
-  });
+  // Forward the already-validated requestBody directly so the global DO does not
+  // repeat 6MB JSON parsing and base64 regex validation.
+  const sanitizedRequest = new Request(
+    `https://gemini-proxy.internal/prevalidated/${normalized.endpoint}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(normalized.requestBody),
+    },
+  );
   return stub.fetch(sanitizedRequest);
 }
 

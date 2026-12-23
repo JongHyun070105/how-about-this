@@ -133,8 +133,8 @@ class StatBadgeRow extends StatelessWidget {
         StatBadge(emoji: '📝', label: '총 리뷰', value: '$totalReviews개'),
         const SizedBox(width: 6),
         StatBadge(emoji: '📅', label: '이번 주', value: '$weeklyCount개'),
-        const SizedBox(width: 6),
-        if (categoryFrequency.isNotEmpty)
+        if (categoryFrequency.isNotEmpty) ...[
+          const SizedBox(width: 6),
           StatBadge(
             emoji:
                 FoodInsightService.categoryEmojis[categoryFrequency
@@ -144,6 +144,7 @@ class StatBadgeRow extends StatelessWidget {
             label: '선호',
             value: categoryFrequency.keys.first,
           ),
+        ],
       ],
     );
   }

@@ -248,5 +248,16 @@ void main() {
       expect(mockNotifications.scheduledNotifications, hasLength(1));
       expect(mockNotifications.scheduledNotifications.first['id'], 1002);
     });
+
+    test('initialize()는 직렬화 큐에서 실행되어 저장된 알림을 복원한다', () async {
+      mockPrefs._store['notification_lunch_enabled'] = true;
+      mockPrefs._store['notification_dinner_enabled'] = false;
+
+      await notificationService.initialize();
+
+      expect(mockNotifications.initializeCalls, 1);
+      expect(mockNotifications.scheduledNotifications, hasLength(1));
+      expect(mockNotifications.scheduledNotifications.first['id'], 1001);
+    });
   });
 }

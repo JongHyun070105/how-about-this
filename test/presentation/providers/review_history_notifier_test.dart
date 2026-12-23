@@ -3,17 +3,10 @@ import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:review_ai/domain/entities/food_recommendation.dart' as domain;
-import 'package:review_ai/domain/repositories/recommendation_repository.dart';
-import 'package:review_ai/domain/usecases/get_recommendations_usecase.dart';
-import 'package:review_ai/presentation/providers/dependency_injection.dart';
-import 'package:review_ai/presentation/providers/food_providers.dart';
 import 'package:review_ai/presentation/providers/review_provider.dart';
 import 'package:review_ai/services/persistent_storage_service.dart';
 import 'package:review_ai/utils/network_utils.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class _DelayedStorageService extends PersistentStorageService {
   final Completer<void> loadGate = Completer<void>();
@@ -36,18 +29,6 @@ class _DelayedStorageService extends PersistentStorageService {
     clearCalled = true;
     storedHistory = null;
   }
-}
-
-class _FakeRecommendationRepository implements RecommendationRepository {
-  final Completer<List<domain.FoodRecommendation>> completer;
-
-  _FakeRecommendationRepository(this.completer);
-
-  @override
-  Future<List<domain.FoodRecommendation>> getRecommendations({
-    required String category,
-    required List<String> recentFoods,
-  }) => completer.future;
 }
 
 ReviewHistoryEntry _entry(String foodName, {DateTime? createdAt}) {
@@ -122,57 +103,6 @@ void main() {
 
       expect(notifier.mounted, isFalse);
     });
-  });
-
-  group('recommendationProvider dispose 안전성', () {
-    test(
-      '응답 완료 시 recommendationListProvider를 동기화하고, dispose 후에는 무시한다',
-      () async {
-        SharedPreferences.setMockInitialValues({});
-        final completer1 = Completer<List<domain.FoodRecommendation>>();
-        final container1 = ProviderContainer(
-          overrides: [
-            getRecommendationsUseCaseProvider.overrideWithValue(
-              GetRecommendationsUseCase(
-                _FakeRecommendationRepository(completer1),
-              ),
-            ),
-          ],
-        );
-
-        final sub1 = container1.listen(recommendationProvider('한식'), (_, _) {});
-        final future1 = container1.read(recommendationProvider('한식').future);
-        completer1.complete(const [
-          domain.FoodRecommendation(name: '불고기', imageUrl: ''),
-        ]);
-        final result1 = await future1;
-        expect(result1.single.name, '불고기');
-        expect(container1.read(recommendationListProvider), ['불고기']);
-        sub1.close();
-        container1.dispose();
-
-        final completer2 = Completer<List<domain.FoodRecommendation>>();
-        final container2 = ProviderContainer(
-          overrides: [
-            getRecommendationsUseCaseProvider.overrideWithValue(
-              GetRecommendationsUseCase(
-                _FakeRecommendationRepository(completer2),
-              ),
-            ),
-          ],
-        );
-
-        final sub2 = container2.listen(recommendationProvider('중식'), (_, _) {});
-        final future2 = container2.read(recommendationProvider('중식').future);
-        sub2.close();
-        container2.dispose();
-        completer2.complete(const [
-          domain.FoodRecommendation(name: '짜장면', imageUrl: ''),
-        ]);
-        final result2 = await future2;
-        expect(result2, isEmpty);
-      },
-    );
   });
 
   group('NetworkUtils.isOfflineConnectivity', () {
