@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:review_ai/core/utils/logger_service.dart';
 import 'package:review_ai/services/notification_service.dart';
 import 'package:review_ai/services/cache_service.dart';
@@ -33,7 +34,6 @@ class _SettingsSheetState extends State<SettingsSheet> {
   bool _dinnerEnabled = false;
   bool _isLoading = true;
   bool _isBusy = false;
-  bool _permissionGranted = false;
   String _cacheSize = '계산 중...';
 
   @override
@@ -42,11 +42,20 @@ class _SettingsSheetState extends State<SettingsSheet> {
     _loadSettings();
   }
 
+  Future<void> _loadNotificationStates() async {
+    final lunch = await _notificationService.isLunchNotificationEnabled();
+    final dinner = await _notificationService.isDinnerNotificationEnabled();
+    if (mounted) {
+      setState(() {
+        _lunchEnabled = lunch;
+        _dinnerEnabled = dinner;
+      });
+    }
+  }
+
   Future<void> _loadSettings() async {
     try {
-      final lunch = await _notificationService.isLunchNotificationEnabled();
-      final dinner = await _notificationService.isDinnerNotificationEnabled();
-      final hasPermission = await _notificationService.hasPermission();
+      await _loadNotificationStates();
 
       // 캐시 용량 계산
       final bytes = await _cacheService.calculateTotalCacheSize();
@@ -54,9 +63,6 @@ class _SettingsSheetState extends State<SettingsSheet> {
 
       if (mounted) {
         setState(() {
-          _lunchEnabled = lunch;
-          _dinnerEnabled = dinner;
-          _permissionGranted = hasPermission;
           _cacheSize = mbString;
         });
       }
@@ -73,78 +79,77 @@ class _SettingsSheetState extends State<SettingsSheet> {
   }
 
   Future<bool> _ensurePermission() async {
-    // 이미 권한이 있으면 true 반환
     if (await _notificationService.hasPermission()) {
-      if (!_permissionGranted && mounted) {
-        setState(() => _permissionGranted = true);
-      }
       return true;
     }
 
-    // 권한 요청
     final granted = await _notificationService.requestPermissions();
-    if (mounted) {
-      setState(() => _permissionGranted = granted);
-    }
-
     if (!granted && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('알림 권한이 필요합니다. 설정에서 알림을 허용해주세요.'),
+        SnackBar(
+          content: const Text('알림 권한이 필요합니다. 설정에서 알림을 허용해주세요.'),
           behavior: SnackBarBehavior.floating,
+          action: SnackBarAction(
+            label: '설정',
+            onPressed: () {
+              openAppSettings();
+            },
+          ),
         ),
       );
     }
     return granted;
   }
 
-  Future<void> _toggleLunch(bool value) async {
+  Future<void> _toggleNotification({
+    required bool value,
+    required Future<void> Function(bool) toggle,
+    required String label,
+  }) async {
     if (_isBusy) return;
-    _isBusy = true;
+    setState(() => _isBusy = true);
     try {
-      // 알림을 켤 때만 권한 체크
       if (value) {
         final hasPermission = await _ensurePermission();
         if (!hasPermission) {
-          // 권한이 없으면 다시 꺼진 상태로 유지
-          if (mounted) setState(() => _lunchEnabled = false);
+          await _loadNotificationStates();
           return;
         }
       }
 
-      await _notificationService.toggleLunchNotification(value);
-      // 설정 변경 후 전체 상태 다시 로드하여 확실하게 UI 반영
-      await _loadSettings();
+      await toggle(value);
+      await _loadNotificationStates();
     } catch (e, stack) {
-      LoggerService.e('점심 알림 설정 변경 실패', e, stack);
-    } finally {
-      _isBusy = false;
-    }
-  }
-
-  Future<void> _toggleDinner(bool value) async {
-    if (_isBusy) return;
-    _isBusy = true;
-    try {
-      // 알림을 켤 때만 권한 체크
-      if (value) {
-        final hasPermission = await _ensurePermission();
-        if (!hasPermission) {
-          // 권한이 없으면 다시 꺼진 상태로 유지
-          if (mounted) setState(() => _dinnerEnabled = false);
-          return;
-        }
+      LoggerService.e('$label 알림 설정 변경 실패', e, stack);
+      await _loadNotificationStates();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('알림 설정 변경에 실패했습니다. 잠시 후 다시 시도해주세요.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       }
-
-      await _notificationService.toggleDinnerNotification(value);
-      // 설정 변경 후 전체 상태 다시 로드하여 확실하게 UI 반영
-      await _loadSettings();
-    } catch (e, stack) {
-      LoggerService.e('저녁 알림 설정 변경 실패', e, stack);
     } finally {
-      _isBusy = false;
+      if (mounted) {
+        setState(() => _isBusy = false);
+      } else {
+        _isBusy = false;
+      }
     }
   }
+
+  Future<void> _toggleLunch(bool value) => _toggleNotification(
+    value: value,
+    toggle: _notificationService.toggleLunchNotification,
+    label: '점심',
+  );
+
+  Future<void> _toggleDinner(bool value) => _toggleNotification(
+    value: value,
+    toggle: _notificationService.toggleDinnerNotification,
+    label: '저녁',
+  );
 
   Future<void> _confirmAndClearCache() async {
     if (_isBusy) return;
@@ -280,7 +285,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 title: '점심 알림',
                 subtitle: '매일 오후 12:00',
                 value: _lunchEnabled,
-                onChanged: _toggleLunch,
+                onChanged: _isBusy ? null : _toggleLunch,
               ),
               NotificationTile(
                 icon: Icons.nightlight_outlined,
@@ -289,7 +294,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 title: '저녁 알림',
                 subtitle: '매일 오후 7:00',
                 value: _dinnerEnabled,
-                onChanged: _toggleDinner,
+                onChanged: _isBusy ? null : _toggleDinner,
               ),
 
               const Divider(height: 32),

@@ -26,9 +26,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     super.initState();
     _searchController = TextEditingController();
     _searchController.addListener(() {
-      if (mounted) {
+      final nextQuery = _searchController.text;
+      if (mounted && nextQuery != _searchQuery) {
         setState(() {
-          _searchQuery = _searchController.text;
+          _searchQuery = nextQuery;
         });
       }
     });

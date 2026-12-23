@@ -137,26 +137,34 @@ class _FilterOptionsSheetState extends State<FilterOptionsSheet> {
                       ...List.generate(5, (index) {
                         final rating = index + 1;
                         final isSelected = _selectedRatingFilter == rating;
-                        return ChoiceChip(
-                          label: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: List.generate(
-                              rating,
-                              (starIndex) => const Icon(
-                                Icons.star,
-                                color: Colors.amber,
-                                size: 16,
+                        return Semantics(
+                          label: '$rating점 필터',
+                          button: true,
+                          selected: isSelected,
+                          excludeSemantics: true,
+                          child: ChoiceChip(
+                            label: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: List.generate(
+                                rating,
+                                (starIndex) => const Icon(
+                                  Icons.star,
+                                  color: Colors.amber,
+                                  size: 16,
+                                ),
                               ),
                             ),
+                            selected: isSelected,
+                            selectedColor: theme.colorScheme.primary,
+                            backgroundColor: theme.chipTheme.backgroundColor,
+                            onSelected: (selected) {
+                              setState(() {
+                                _selectedRatingFilter = selected
+                                    ? rating
+                                    : null;
+                              });
+                            },
                           ),
-                          selected: isSelected,
-                          selectedColor: theme.colorScheme.primary,
-                          backgroundColor: theme.chipTheme.backgroundColor,
-                          onSelected: (selected) {
-                            setState(() {
-                              _selectedRatingFilter = selected ? rating : null;
-                            });
-                          },
                         );
                       }),
                     ],

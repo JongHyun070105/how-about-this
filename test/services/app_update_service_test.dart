@@ -203,6 +203,7 @@ void main() {
       AppUpdateService.mockCheckForUpdate = () async {
         return FakeAppUpdateInfo(
           updateAvailability: UpdateAvailability.updateAvailable,
+          flexibleUpdateAllowed: true,
         );
       };
       AppUpdateService.mockStartFlexibleUpdate = () async {
@@ -229,6 +230,7 @@ void main() {
       AppUpdateService.mockCheckForUpdate = () async {
         return FakeAppUpdateInfo(
           updateAvailability: UpdateAvailability.updateAvailable,
+          flexibleUpdateAllowed: true,
         );
       };
       AppUpdateService.mockStartFlexibleUpdate = () async {
@@ -276,5 +278,63 @@ void main() {
       // 예외 발생 시 에러를 받아 처리하고 안전하게 루프가 종료되어야 함
       await expectLater(service.checkForInAppUpdate(), completes);
     });
+
+    test('Flexible 업데이트가 허용되지 않으면 startFlexibleUpdate를 호출하지 않는다', () async {
+      final service = AppUpdateService();
+      AppUpdateService.setMockIsAndroid(true);
+
+      var startCalled = false;
+      var completeCalled = false;
+
+      AppUpdateService.mockCheckForUpdate = () async {
+        return FakeAppUpdateInfo(
+          updateAvailability: UpdateAvailability.updateAvailable,
+          flexibleUpdateAllowed: false,
+        );
+      };
+      AppUpdateService.mockStartFlexibleUpdate = () async {
+        startCalled = true;
+        return AppUpdateResult.success;
+      };
+      AppUpdateService.mockCompleteFlexibleUpdate = () async {
+        completeCalled = true;
+      };
+
+      await service.checkForInAppUpdate();
+
+      expect(startCalled, isFalse);
+      expect(completeCalled, isFalse);
+    });
+
+    test(
+      '이미 다운로드 완료된 업데이트(InstallStatus.downloaded)가 있으면 즉시 설치를 완료한다',
+      () async {
+        final service = AppUpdateService();
+        AppUpdateService.setMockIsAndroid(true);
+
+        var startCalled = false;
+        var completeCalled = false;
+
+        AppUpdateService.mockCheckForUpdate = () async {
+          return FakeAppUpdateInfo(
+            updateAvailability: UpdateAvailability.updateAvailable,
+            flexibleUpdateAllowed: true,
+            installStatus: InstallStatus.downloaded,
+          );
+        };
+        AppUpdateService.mockStartFlexibleUpdate = () async {
+          startCalled = true;
+          return AppUpdateResult.success;
+        };
+        AppUpdateService.mockCompleteFlexibleUpdate = () async {
+          completeCalled = true;
+        };
+
+        await service.checkForInAppUpdate();
+
+        expect(startCalled, isFalse);
+        expect(completeCalled, isTrue);
+      },
+    );
   });
 }

@@ -153,8 +153,21 @@ class AppUpdateService {
           ? await mockCheckForUpdate!()
           : await InAppUpdate.checkForUpdate();
 
-      // 업데이트가 가능할 때 Flexible 다운로드 시작
-      if (updateInfo.updateAvailability == UpdateAvailability.updateAvailable) {
+      if (updateInfo.installStatus == InstallStatus.downloaded) {
+        LoggerService.d(
+          'AppUpdateService: Previously downloaded update found. Completing flexible update.',
+        );
+        if (mockCompleteFlexibleUpdate != null) {
+          await mockCompleteFlexibleUpdate!();
+        } else {
+          await InAppUpdate.completeFlexibleUpdate();
+        }
+        return;
+      }
+
+      // 업데이트가 가능하고 Flexible 업데이트가 허용될 때만 다운로드 시작
+      if (updateInfo.updateAvailability == UpdateAvailability.updateAvailable &&
+          updateInfo.flexibleUpdateAllowed) {
         LoggerService.d(
           'AppUpdateService: Update available. Starting flexible update.',
         );
@@ -175,7 +188,9 @@ class AppUpdateService {
           );
         }
       } else {
-        LoggerService.d('AppUpdateService: No in-app update available.');
+        LoggerService.d(
+          'AppUpdateService: No flexible in-app update available.',
+        );
       }
     } catch (e, stack) {
       LoggerService.e(
