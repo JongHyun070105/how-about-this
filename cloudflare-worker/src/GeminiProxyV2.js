@@ -7,6 +7,9 @@ import {
 } from "./requestValidation.js";
 
 const GEMINI_FETCH_TIMEOUT_MS = 30_000;
+const PREVALIDATED_ENDPOINTS = new Map([
+  ["/prevalidated/generateContent", "generateContent"],
+]);
 
 export class GeminiProxyV2 {
   constructor(state, env) {
@@ -16,8 +19,19 @@ export class GeminiProxyV2 {
 
   async fetch(request) {
     try {
-      const body = await readJsonWithLimit(request, MAX_GEMINI_REQUEST_BYTES);
-      const { endpoint, requestBody } = normalizeGeminiRequest(body);
+      const pathname = new URL(request.url).pathname;
+      let endpoint;
+      let outboundBody;
+
+      if (PREVALIDATED_ENDPOINTS.has(pathname)) {
+        endpoint = PREVALIDATED_ENDPOINTS.get(pathname);
+        outboundBody = await request.arrayBuffer();
+      } else {
+        const body = await readJsonWithLimit(request, MAX_GEMINI_REQUEST_BYTES);
+        const normalized = normalizeGeminiRequest(body);
+        endpoint = normalized.endpoint;
+        outboundBody = JSON.stringify(normalized.requestBody);
+      }
 
       const apiKey = this.env.GEMINI_API_KEY;
       if (!apiKey) {
@@ -34,7 +48,7 @@ export class GeminiProxyV2 {
           "Content-Type": "application/json",
           "x-goog-api-key": apiKey,
         },
-        body: JSON.stringify(requestBody),
+        body: outboundBody,
         signal: AbortSignal.timeout(GEMINI_FETCH_TIMEOUT_MS),
       });
 

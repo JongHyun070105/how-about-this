@@ -954,3 +954,52 @@ test("handleFoodInsight rejects whitespace-only responses and Cache API failures
   await Promise.all(pendingWaitUntil);
   assert.equal(putCalled, 1);
 });
+
+test("handleGeminiProxy forwards prevalidated requestBody to GeminiProxyV2 without duplicate re-parsing", async (t) => {
+  const token = await generateJWT({ type: "access", deviceId: "dev-fast", deviceHash: "hash-fast" }, SECRET, 60);
+  let forwardedUrl = "";
+  let forwardedBodyText = "";
+  let upstreamUrl = "";
+  let upstreamBodyText = "";
+
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    upstreamUrl = String(url);
+    upstreamBodyText = new TextDecoder().decode(options.body);
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "ok" }] } }] }), { status: 200 });
+  });
+
+  const proxyInstance = new GeminiProxyV2({}, { GEMINI_API_KEY: "test-key" });
+  const env = {
+    JWT_SECRET: SECRET,
+    GEMINI_PROXY_V2: {
+      idFromName: (name) => name,
+      get: () => ({
+        fetch: async (req) => {
+          forwardedUrl = req.url;
+          forwardedBodyText = await req.clone().text();
+          return proxyInstance.fetch(req);
+        },
+      }),
+    },
+  };
+
+  const res = await handleGeminiProxy(
+    new Request("https://worker.test/api/gemini-proxy", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        endpoint: "generateContent",
+        requestBody: { contents: [{ parts: [{ text: "빠른 프록시 테스트" }] }] },
+      }),
+    }),
+    env,
+  );
+
+  assert.equal(res.status, 200);
+  assert.equal(new URL(forwardedUrl).pathname, "/prevalidated/generateContent");
+  assert.equal(upstreamUrl, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent");
+  const parsedForwarded = JSON.parse(forwardedBodyText);
+  assert.equal(parsedForwarded.endpoint, undefined);
+  assert.equal(parsedForwarded.contents[0].parts[0].text, "빠른 프록시 테스트");
+  assert.equal(upstreamBodyText, forwardedBodyText);
+});
