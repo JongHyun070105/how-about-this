@@ -68,21 +68,6 @@ class KakaoApiFilterUtil {
         }
       }
 
-      // 음식명 필터링: 음식점 이름이나 카테고리에 음식명이 포함되어야 함
-      if (foodName != null && foodName.isNotEmpty) {
-        final nameLower = restaurant.placeName.toLowerCase();
-        final categoryLower = restaurant.categoryName.toLowerCase();
-        final foodLower = foodName.toLowerCase();
-
-        final hasRelevance =
-            nameLower.contains(foodLower) || categoryLower.contains(foodLower);
-
-        // 관련성이 전혀 없으면 제외
-        if (!hasRelevance && targetCategory != null) {
-          // 단, 카테고리만 맞는 경우는 허용
-        }
-      }
-
       // 카테고리 정확도 필터링 강화
       if (targetCategory != null) {
         final keywords = _categoryKeywords[targetCategory];

@@ -53,6 +53,30 @@ void main() {
         };
         expect(GeminiResponseParser.extractText(response), isNull);
       });
+
+      test('thought part를 건너뛰고 여러 text part를 이어서 추출한다', () {
+        final response = {
+          'candidates': [
+            {
+              'content': {
+                'parts': [
+                  {'thought': true, 'text': 'internal reasoning'},
+                  {
+                    'inlineData': {'mimeType': 'image/png', 'data': 'AA=='},
+                  },
+                  {'text': '[{"name": '},
+                  {'text': '"김치찌개"}]'},
+                ],
+              },
+            },
+          ],
+        };
+
+        expect(
+          GeminiResponseParser.extractText(response),
+          '[{"name": "김치찌개"}]',
+        );
+      });
     });
 
     group('cleanMarkdownJson', () {
@@ -114,6 +138,12 @@ void main() {
         const input = '[안내: 추천 리뷰 목록 ["리뷰1", "리뷰2"]]';
         final result = GeminiResponseParser.cleanMarkdownJson(input);
         expect(result, '["리뷰1", "리뷰2"]');
+      });
+
+      test('앞선 숫자 마커 배열([1])보다 실제 추천 JSON 배열을 우선 추출한다', () {
+        const input = '[1] 추천 메뉴입니다:\n[{"name": "김치찌개", "imageUrl": ""}]';
+        final result = GeminiResponseParser.cleanMarkdownJson(input);
+        expect(result, '[{"name": "김치찌개", "imageUrl": ""}]');
       });
     });
 

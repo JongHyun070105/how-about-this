@@ -150,5 +150,50 @@ void main() {
         expect(prefs.getString(key), isNull);
       },
     );
+
+    test(
+      'getCachedRecommendations cleans up orphaned keys and category mismatches',
+      () async {
+        // Orphaned data key without expiry
+        SharedPreferences.setMockInitialValues({key: '{"category":"한식"}'});
+        expect(await dataSource.getCachedRecommendations(category), isNull);
+        var prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString(key), isNull);
+
+        // Category mismatch entry
+        SharedPreferences.setMockInitialValues({
+          key: jsonEncode({
+            'category': '일식',
+            'data': recommendations.map((e) => e.toJson()).toList(),
+          }),
+          expiryKey: DateTime.now()
+              .add(const Duration(minutes: 30))
+              .toIso8601String(),
+        });
+        expect(await dataSource.getCachedRecommendations(category), isNull);
+        prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString(key), isNull);
+        expect(prefs.getString(expiryKey), isNull);
+      },
+    );
+
+    test(
+      'cache operations degrade safely when SharedPreferences throws',
+      () async {
+        final failingDataSource = RecommendationLocalDataSourceImpl(
+          prefsProvider: () => Future.error(StateError('prefs unavailable')),
+        );
+
+        expect(
+          await failingDataSource.getCachedRecommendations(category),
+          isNull,
+        );
+        await expectLater(
+          failingDataSource.cacheRecommendations(category, recommendations),
+          completes,
+        );
+        await expectLater(failingDataSource.clearCache(category), completes);
+      },
+    );
   });
 }
