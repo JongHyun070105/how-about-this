@@ -7,7 +7,7 @@ import { resetAppCheckJwksCacheForTesting, verifyFirebaseAppCheckToken } from ".
 import worker from "../src/index.js";
 import { CORS_HEADERS, generateJWT, jsonResponse, normalizeClientIp, verifyJWT } from "../src/utils.js";
 import { handleConfig, handleFoodInsight, handleGeminiProxy, handleKakaoLocalProxy, handleServerTime, handleTokenGeneration, handleTokenRefresh, handleWeatherProxy } from "../src/handlers.js";
-import { normalizeGeminiRequest, validateFoodInsightInput } from "../src/requestValidation.js";
+import { normalizeGeminiRequest, readJsonWithLimit, validateFoodInsightInput, validateTokenRequest } from "../src/requestValidation.js";
 
 const SECRET = "hardening-test-secret-not-a-credential";
 const limitRequest = () => new Request("https://limiter.test/", {
@@ -1002,4 +1002,62 @@ test("handleGeminiProxy forwards prevalidated requestBody to GeminiProxyV2 witho
   assert.equal(parsedForwarded.endpoint, undefined);
   assert.equal(parsedForwarded.contents[0].parts[0].text, "빠른 프록시 테스트");
   assert.equal(upstreamBodyText, forwardedBodyText);
+});
+
+test("readJsonWithLimit stream-decodes split UTF-8 chunks and enforces byte limits", async () => {
+  const payloadBytes = new TextEncoder().encode(JSON.stringify({ food: "김치찌개🍲", rating: 5 }));
+  const splitStream = new ReadableStream({
+    start(controller) {
+      for (let i = 0; i < payloadBytes.length; i += 2) {
+        controller.enqueue(payloadBytes.subarray(i, Math.min(i + 2, payloadBytes.length)));
+      }
+      controller.close();
+    },
+  });
+
+  const parsed = await readJsonWithLimit(
+    new Request("https://worker.test/api/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: splitStream,
+      duplex: "half",
+    }),
+    1024,
+  );
+  assert.deepEqual(parsed, { food: "김치찌개🍲", rating: 5 });
+
+  const oversizedStream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(64));
+      controller.enqueue(new Uint8Array(64));
+      controller.close();
+    },
+  });
+  await assert.rejects(
+    readJsonWithLimit(
+      new Request("https://worker.test/api/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: oversizedStream,
+        duplex: "half",
+      }),
+      100,
+    ),
+    (err) => err.status === 413,
+  );
+});
+
+test("validateTokenRequest trims deviceId and rejects blank or control-character inputs", () => {
+  assert.deepEqual(
+    validateTokenRequest({ deviceId: "  dev-123  ", appVersion: "1.16.0", deviceInfo: "iOS 18" }),
+    { deviceId: "dev-123", appVersion: "1.16.0", deviceInfo: "iOS 18" },
+  );
+
+  for (const invalid of [
+    { deviceId: "   ", appVersion: "1.16.0" },
+    { deviceId: "dev\n123", appVersion: "1.16.0" },
+    { deviceId: "dev-123", appVersion: "1.16.0", deviceInfo: "android\r\nspoof" },
+  ]) {
+    assert.throws(() => validateTokenRequest(invalid), /is invalid/);
+  }
 });

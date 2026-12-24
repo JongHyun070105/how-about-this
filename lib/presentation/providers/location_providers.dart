@@ -52,6 +52,7 @@ class RestaurantSearchNotifier extends StateNotifier<RestaurantSearchState> {
     try {
       state = state.copyWith(
         status: RestaurantSearchStatus.loading,
+        restaurants: const [],
         clearErrorMessage: true,
       );
 

@@ -30,11 +30,18 @@ class GeminiResponseParser {
     final parts = content['parts'];
     if (parts is! List || parts.isEmpty) return null;
 
-    final firstPart = parts[0];
-    if (firstPart is! Map) return null;
+    final buffer = StringBuffer();
+    var hasText = false;
+    for (final part in parts) {
+      if (part is! Map || part['thought'] == true) continue;
+      final text = part['text'];
+      if (text is String) {
+        buffer.write(text);
+        hasText = true;
+      }
+    }
 
-    final text = firstPart['text'];
-    return text is String ? text : null;
+    return hasText ? buffer.toString() : null;
   }
 
   /// JSON 문자열에서 마크다운 코드 블록과 앞뒤 설명 문장을 제거합니다.
@@ -66,7 +73,7 @@ class GeminiResponseParser {
         final decodedJson = jsonDecode(cleanedPayload);
         firstValidPayload ??= cleanedPayload;
 
-        if (decodedJson is List) {
+        if (decodedJson is List && _isPreferredJsonList(decodedJson)) {
           return cleanedPayload;
         }
 
@@ -81,6 +88,10 @@ class GeminiResponseParser {
     }
 
     return firstValidPayload ?? value;
+  }
+
+  static bool _isPreferredJsonList(List<dynamic> list) {
+    return list.isNotEmpty && list.any((item) => item is Map || item is String);
   }
 
   static bool _hasRecognizedWrapperKey(Map<dynamic, dynamic> decodedJson) {

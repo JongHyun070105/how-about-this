@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:review_ai/config/security_config.dart';
 import 'package:review_ai/core/exceptions.dart';
+import 'package:review_ai/data/models/location_models.dart';
 import 'package:review_ai/services/kakao_api_service.dart';
 import 'package:review_ai/utils/error_handler.dart';
 
@@ -143,6 +145,41 @@ void main() {
       final message = ErrorHandler.sanitizeMessage(error);
 
       expect(message, '카카오 API 오류가 발생했습니다.');
+    });
+
+    test('LocationException / UserPermissionDeniedException → 안내 메시지 전달', () {
+      expect(
+        ErrorHandler.sanitizeMessage(
+          const LocationException('위치 서비스가 비활성화되어 있습니다.'),
+        ),
+        '위치 서비스가 비활성화되어 있습니다.',
+      );
+      expect(
+        ErrorHandler.sanitizeMessage(
+          const UserPermissionDeniedException('위치 권한이 필요합니다.'),
+        ),
+        '위치 권한이 필요합니다.',
+      );
+    });
+
+    test('TimeoutException → 타임아웃 안내 메시지 반환', () {
+      final message = ErrorHandler.sanitizeMessage(
+        TimeoutException('Position lookup timed out'),
+      );
+
+      expect(message, contains('시간이 초과'));
+      expect(message, isNot(contains('Position lookup')));
+    });
+
+    test('DioException badResponse with null statusCode → null 문자열 비노출', () {
+      final error = DioException(
+        type: DioExceptionType.badResponse,
+        requestOptions: RequestOptions(path: '/api/null-status'),
+      );
+      final message = ErrorHandler.sanitizeMessage(error);
+
+      expect(message, contains('서버에 문제가 발생했습니다'));
+      expect(message, isNot(contains('null')));
     });
 
     test('알 수 없는 에러 → 일반 안내 메시지', () {

@@ -23,6 +23,7 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
   int? selectedReviewIndex;
   List<String> _cachedReviews = [];
   bool _isSaving = false;
+  bool _isExitDialogOpen = false;
 
   @override
   void initState() {
@@ -44,7 +45,12 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
     final textTheme = Theme.of(context).textTheme;
 
     return PopScope(
-      canPop: false,
+      canPop: _cachedReviews.isEmpty && !_isSaving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_isSaving) {
+          unawaited(_confirmDiscardAndPop());
+        }
+      },
       child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         appBar: _buildAppBar(context, responsive, textTheme),
@@ -53,6 +59,46 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
             : _buildContent(context, responsive, textTheme),
       ),
     );
+  }
+
+  Future<void> _handleBackPressed() async {
+    if (_isSaving) return;
+    if (_cachedReviews.isEmpty) {
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+      return;
+    }
+    await _confirmDiscardAndPop();
+  }
+
+  Future<void> _confirmDiscardAndPop() async {
+    if (_isExitDialogOpen || !mounted) return;
+    _isExitDialogOpen = true;
+    try {
+      final shouldExit = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('작성 화면으로 돌아갈까요?'),
+          content: const Text('생성된 리뷰를 저장하지 않고 나가면 현재 리뷰 목록은 사라집니다.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('계속 보기'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('나가기'),
+            ),
+          ],
+        ),
+      );
+      if (shouldExit == true && mounted) {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      _isExitDialogOpen = false;
+    }
   }
 
   PreferredSizeWidget _buildAppBar(
@@ -65,6 +111,11 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
       elevation: 0,
       centerTitle: true,
       automaticallyImplyLeading: false,
+      leading: IconButton(
+        icon: const Icon(Icons.arrow_back),
+        tooltip: '뒤로 가기',
+        onPressed: _isSaving ? null : _handleBackPressed,
+      ),
       title: Semantics(
         header: true,
         label: '마음에 드는 리뷰 선택하기',

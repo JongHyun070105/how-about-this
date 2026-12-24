@@ -2,15 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:review_ai/presentation/providers/location_providers.dart';
 import 'package:review_ai/data/models/location_models.dart';
+import 'package:review_ai/presentation/widgets/common/banner_ad_widget.dart';
 import 'package:review_ai/presentation/widgets/common/skeleton_loader.dart';
 import 'package:review_ai/presentation/widgets/common/error_widget.dart';
 import 'package:review_ai/presentation/widgets/delivery_app_option_list.dart';
 import 'package:review_ai/presentation/widgets/restaurant_search/restaurant_state_widgets.dart';
 import 'package:review_ai/presentation/widgets/restaurant_search/restaurant_list_widget.dart';
 import 'package:review_ai/utils/delivery_app_launcher.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:review_ai/config/security_config.dart';
-import 'package:review_ai/core/utils/logger_service.dart';
 
 /// 맛집 검색 화면
 class RestaurantSearchScreen extends ConsumerStatefulWidget {
@@ -28,53 +27,38 @@ class RestaurantSearchScreen extends ConsumerStatefulWidget {
       _RestaurantSearchScreenState();
 }
 
-class _RestaurantSearchScreenState
-    extends ConsumerState<RestaurantSearchScreen> {
-  BannerAd? _bannerAd;
-  bool _isBannerAdLoaded = false;
+class _RestaurantSearchScreenState extends ConsumerState<RestaurantSearchScreen>
+    with WidgetsBindingObserver {
+  bool _hasStartedSearch = false;
   bool _isLaunchingDeliveryApp = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      setState(() => _hasStartedSearch = true);
       _searchRestaurants();
     });
-    _loadBannerAd();
-  }
-
-  void _loadBannerAd() {
-    _bannerAd = BannerAd(
-      adUnitId: SecurityConfig.bannerAdUnitId,
-      size: AdSize.banner,
-      request: const AdRequest(),
-      listener: BannerAdListener(
-        onAdLoaded: (_) {
-          if (!mounted) return;
-          setState(() => _isBannerAdLoaded = true);
-        },
-        onAdFailedToLoad: (ad, error) {
-          ad.dispose();
-          if (identical(_bannerAd, ad)) {
-            _bannerAd = null;
-            if (mounted && _isBannerAdLoaded) {
-              setState(() => _isBannerAdLoaded = false);
-            }
-          }
-          LoggerService.w(
-            'Ad load failed (code=${error.code} message=${error.message})',
-          );
-        },
-      ),
-    );
-    _bannerAd?.load();
   }
 
   @override
   void dispose() {
-    _bannerAd?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted || !_hasStartedSearch) {
+      return;
+    }
+    final currentStatus = ref.read(restaurantSearchProvider).status;
+    if (currentStatus == RestaurantSearchStatus.noPermission ||
+        currentStatus == RestaurantSearchStatus.noLocation) {
+      _searchRestaurants();
+    }
   }
 
   void _searchRestaurants() {
@@ -121,23 +105,17 @@ class _RestaurantSearchScreenState
       body: Column(
         children: [
           Expanded(child: _buildBody(searchState)),
-          if (_isBannerAdLoaded && _bannerAd != null)
-            SafeArea(
-              top: false,
-              child: Container(
-                alignment: Alignment.center,
-                width: _bannerAd!.size.width.toDouble(),
-                height: _bannerAd!.size.height.toDouble(),
-                child: AdWidget(ad: _bannerAd!),
-              ),
-            ),
+          SafeArea(
+            top: false,
+            child: BannerAdWidget(adUnitId: SecurityConfig.bannerAdUnitId),
+          ),
         ],
       ),
     );
   }
 
   Widget _buildBody(RestaurantSearchState state) {
-    if (state.isLoading) {
+    if (!_hasStartedSearch || state.isLoading) {
       return const SkeletonList(
         itemCount: 5,
         itemHeight: 120,
