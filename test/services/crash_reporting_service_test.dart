@@ -1,7 +1,10 @@
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:review_ai/core/splash_helper.dart';
+import 'package:review_ai/core/utils/logger_service.dart';
 import 'package:review_ai/services/crash_reporting_service.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 // FirebaseCrashlytics를 모킹하기 위한 가짜 수집 델리게이트
 class FakeFirebaseCrashlytics implements FirebaseCrashlytics {
@@ -160,5 +163,69 @@ void main() {
       expect(fakeCrashlytics.recordedReason, contains('x=COORD_HIDDEN'));
       expect(fakeCrashlytics.recordedReason, contains('y=COORD_HIDDEN'));
     });
+
+    test(
+      'Firebase 미초기화 상태에서 CrashReportingService와 릴리즈 LoggerService가 크래시하지 않음',
+      () async {
+        crashReportingService.resetForTesting();
+        addTearDown(() {
+          LoggerService.debugModeOverride = null;
+          crashReportingService.resetForTesting();
+        });
+
+        await expectLater(crashReportingService.initialize(), completes);
+        await expectLater(crashReportingService.log('early log'), completes);
+        await expectLater(
+          crashReportingService.recordError(Exception('early'), null),
+          completes,
+        );
+        await expectLater(
+          crashReportingService.setUserIdentifier('u1'),
+          completes,
+        );
+        await expectLater(
+          crashReportingService.setCustomKey('k', 'v'),
+          completes,
+        );
+        expect(() => crashReportingService.throwFatalCrash(), returnsNormally);
+
+        LoggerService.debugModeOverride = false;
+        expect(
+          () => LoggerService.e('cold start error', Exception('boom')),
+          returnsNormally,
+        );
+        expect(
+          () => LoggerService.f('cold start fatal', Exception('boom')),
+          returnsNormally,
+        );
+      },
+    );
+
+    test(
+      'SplashHelper.launchStoreUrl은 externalApplication 우선 시도 후 platformDefault 폴백',
+      () async {
+        final modes = <LaunchMode>[];
+        final ok = await SplashHelper.launchStoreUrl(
+          launcher:
+              (uri, {LaunchMode mode = LaunchMode.platformDefault}) async {
+                modes.add(mode);
+                return mode == LaunchMode.platformDefault;
+              },
+        );
+        expect(ok, isTrue);
+        expect(modes, [
+          LaunchMode.externalApplication,
+          LaunchMode.platformDefault,
+        ]);
+
+        final failed = await SplashHelper.launchStoreUrl(
+          launcher:
+              (uri, {LaunchMode mode = LaunchMode.platformDefault}) async {
+                throw Exception('launch failed');
+              },
+        );
+        expect(failed, isFalse);
+      },
+    );
   });
 }

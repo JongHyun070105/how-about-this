@@ -27,10 +27,12 @@ class AppInitializer {
     await ConfigService.getAdMobConfig(); // 캐시/서버로부터 설정 미리 가져오기
     await DefaultFirebaseOptions.loadServerKeys();
 
-    // Firebase 초기화
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
+    // Firebase 초기화 (재시도 시 duplicate-app 크래시 방지)
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
 
     // 정식 빌드는 Play Integrity/App Attest, 디버그 빌드는 Firebase Debug
     // provider를 사용합니다. 서버 강제 전환 전에는 실패를 기록하고 진행합니다.
@@ -39,7 +41,13 @@ class AppInitializer {
     });
 
     // Crash Reporting 시스템 초기화 (내부적으로 Crashlytics 설정)
-    await CrashReportingService().initialize();
+    await CrashReportingService().initialize().catchError((error, stack) {
+      LoggerService.e(
+        'CrashReportingService initialization failed',
+        error,
+        stack,
+      );
+    });
 
     // Flutter 프레임워크 에러
     FlutterError.onError = (errorDetails) {
@@ -56,8 +64,16 @@ class AppInitializer {
       return true;
     };
 
-    // Firebase Performance & Analytics
-    await FirebasePerformance.instance.setPerformanceCollectionEnabled(true);
+    // Firebase Performance
+    await FirebasePerformance.instance
+        .setPerformanceCollectionEnabled(true)
+        .catchError((error, stack) {
+          LoggerService.e(
+            'FirebasePerformance initialization failed',
+            error,
+            stack,
+          );
+        });
 
     // 인증 토큰을 먼저 로드하여 ServerTimeService 등 인증 의존 서비스와의 콜드 스타트 레이스 방지
     await AuthService.initialize().catchError((e) {

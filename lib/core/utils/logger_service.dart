@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:logger/logger.dart';
 import 'package:review_ai/config/security_config.dart';
@@ -58,11 +59,15 @@ class LoggerService {
 
     final sanitizedMessage = sanitize(message);
     final sanitizedError = error != null ? sanitize(error) : sanitizedMessage;
-    CrashReportingService().recordError(
-      sanitizedError,
-      stackTrace,
-      reason: sanitizedMessage,
-      fatal: false,
+    unawaited(
+      CrashReportingService()
+          .recordError(
+            sanitizedError,
+            stackTrace,
+            reason: sanitizedMessage,
+            fatal: false,
+          )
+          .catchError((_) {}),
     );
   }
 
@@ -75,11 +80,15 @@ class LoggerService {
 
     final sanitizedMessage = sanitize(message);
     final sanitizedError = error != null ? sanitize(error) : sanitizedMessage;
-    CrashReportingService().recordError(
-      sanitizedError,
-      stackTrace,
-      reason: sanitizedMessage,
-      fatal: true,
+    unawaited(
+      CrashReportingService()
+          .recordError(
+            sanitizedError,
+            stackTrace,
+            reason: sanitizedMessage,
+            fatal: true,
+          )
+          .catchError((_) {}),
     );
   }
 }
