@@ -2,14 +2,14 @@
   "repository": "JongHyun070105/how-about-this",
   "title": "how-about-this",
   "stars": 3,
-  "commits30d": 65,
+  "commits30d": 72,
   "mergedPullRequests30d": 0,
   "closedIssues30d": 0,
   "reviews30d": 2,
   "contributors": [
     {
       "login": "JongHyun070105",
-      "contributions": 460,
+      "contributions": 467,
       "recentCommits": 0,
       "pullRequests": 0,
       "reviews": 0
@@ -22,53 +22,60 @@
       "reviews": 0
     },
     {
-      "login": "Copilot",
-      "contributions": 0,
-      "recentCommits": 0,
-      "pullRequests": 0,
-      "reviews": 2
-    },
-    {
       "login": "dependabot[bot]",
       "contributions": 5,
       "recentCommits": 0,
       "pullRequests": 0,
       "reviews": 0
+    },
+    {
+      "login": "chatgpt-codex-connector[bot]",
+      "contributions": 0,
+      "recentCommits": 0,
+      "pullRequests": 0,
+      "reviews": 1
+    },
+    {
+      "login": "Copilot",
+      "contributions": 0,
+      "recentCommits": 0,
+      "pullRequests": 0,
+      "reviews": 1
     }
   ],
   "languages": [
     {
       "name": "Dart",
-      "bytes": 1010694,
-      "share": 0.8896280739310228
+      "bytes": 987225,
+      "share": 0.8853186286159086
     },
     {
       "name": "JavaScript",
-      "bytes": 121068,
-      "share": 0.10656587617486704
+      "bytes": 123558,
+      "share": 0.11080371659401295
     },
     {
       "name": "Ruby",
       "bytes": 1853,
-      "share": 0.0016310384953251778
+      "share": 0.001661723942186714
     },
     {
       "name": "HTML",
       "bytes": 1216,
-      "share": 0.0010703415058367061
+      "share": 0.0010904783128435208
     }
   ],
   "latestRelease": {
     "tagName": "v1.16.0",
     "publishedAt": "2026-12-22T12:31:42Z"
   },
-  "lastCommitAt": "2026-12-22T12:31:22Z",
+  "lastCommitAt": "2026-12-23T12:47:24Z",
   "ci": {
     "workflow": "cicd.yml",
     "status": "completed",
     "conclusion": "success"
   },
-  "generatedAt": "2026-12-23T09:52:29.430Z",
+  "generatedAt": "2026-12-24T10:12:35.401Z",
   "configuration": {
     "themes": [
       "coral-day",
