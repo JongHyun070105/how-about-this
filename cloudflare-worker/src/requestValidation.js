@@ -14,8 +14,6 @@ const MAX_TOP_FOODS = 20;
 const MAX_LABEL_CHARS = 80;
 const MAX_COUNT = 100_000;
 
-const decoder = new TextDecoder();
-
 export class RequestValidationError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -70,8 +68,9 @@ export async function readJsonWithLimit(request, maxBytes) {
     throw new RequestValidationError("Request body is too large", 413);
   }
 
-  const chunks = [];
+  const streamDecoder = new TextDecoder();
   let totalBytes = 0;
+  let text = "";
   if (request.body) {
     for await (const chunk of request.body) {
       const bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
@@ -79,17 +78,10 @@ export async function readJsonWithLimit(request, maxBytes) {
       if (totalBytes > maxBytes) {
         throw new RequestValidationError("Request body is too large", 413);
       }
-      chunks.push(bytes);
+      text += streamDecoder.decode(bytes, { stream: true });
     }
   }
-
-  const body = new Uint8Array(totalBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  const text = decoder.decode(body);
+  text += streamDecoder.decode();
 
   try {
     return JSON.parse(text);
@@ -117,7 +109,7 @@ function normalizePart(part) {
   if (typeof image.data !== "string" || image.data.length === 0 || image.data.length > MAX_IMAGE_BASE64_CHARS) {
     throw new RequestValidationError("Image data is too large or empty");
   }
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(image.data) || image.data.length % 4 !== 0) {
+  if (image.data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image.data)) {
     throw new RequestValidationError("Image data must be valid base64");
   }
   return { inline_data: { mime_type: mimeType, data: image.data } };
@@ -245,16 +237,28 @@ export function validateFoodInsightInput(body) {
 export function validateTokenRequest(body) {
   if (!isPlainObject(body)) throw new RequestValidationError("Invalid token request");
   const { deviceId, appVersion, deviceInfo = "" } = body;
-  if (typeof deviceId !== "string" || deviceId.length < 1 || deviceId.length > 128) {
+  if (
+    typeof deviceId !== "string" ||
+    deviceId.length > 128 ||
+    /[\x00-\x1F\x7F]/.test(deviceId)
+  ) {
+    throw new RequestValidationError("deviceId is invalid");
+  }
+  const normalizedDeviceId = deviceId.trim();
+  if (normalizedDeviceId.length < 1) {
     throw new RequestValidationError("deviceId is invalid");
   }
   if (typeof appVersion !== "string" || !/^\d+\.\d+\.\d+$/.test(appVersion)) {
     throw new RequestValidationError("appVersion is invalid");
   }
-  if (typeof deviceInfo !== "string" || deviceInfo.length > 512) {
+  if (
+    typeof deviceInfo !== "string" ||
+    deviceInfo.length > 512 ||
+    /[\x00-\x1F\x7F]/.test(deviceInfo)
+  ) {
     throw new RequestValidationError("deviceInfo is invalid");
   }
-  return { deviceId, appVersion, deviceInfo };
+  return { deviceId: normalizedDeviceId, appVersion, deviceInfo };
 }
 
 export function validateRefreshRequest(body) {
