@@ -43,7 +43,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _completeOnboarding() async {
     if (_isCompleting) return;
-    _isCompleting = true;
+    setState(() => _isCompleting = true);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('hasSeenOnboarding', true);
@@ -64,22 +64,41 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       );
     } catch (e, stack) {
       LoggerService.e('Failed to persist onboarding completion', e, stack);
-      _isCompleting = false;
       if (mounted) {
+        setState(() => _isCompleting = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('설정을 저장하지 못했습니다. 다시 시도해주세요.'),
             duration: Duration(seconds: 2),
           ),
         );
+      } else {
+        _isCompleting = false;
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primaryContentColor = isDark
+        ? theme.colorScheme.onSurface
+        : Colors.black;
+    final secondaryContentColor = isDark
+        ? theme.colorScheme.onSurface.withValues(alpha: 0.78)
+        : Colors.black87;
+    final buttonBackgroundColor = isDark
+        ? theme.colorScheme.primary
+        : Colors.black;
+    final buttonForegroundColor = isDark
+        ? theme.colorScheme.onPrimary
+        : Colors.white;
+    final activeDotColor = isDark ? theme.colorScheme.primary : Colors.black;
+    final dotColor = primaryContentColor.withValues(alpha: 0.26);
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: Column(
           children: [
@@ -93,7 +112,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 },
                 itemCount: _onboardingData.length,
                 itemBuilder: (context, index) {
-                  return _buildPage(_onboardingData[index]);
+                  return _buildPage(
+                    _onboardingData[index],
+                    primaryColor: primaryContentColor,
+                    secondaryColor: secondaryContentColor,
+                  );
                 },
               ),
             ),
@@ -104,9 +127,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   SmoothPageIndicator(
                     controller: _pageController,
                     count: _onboardingData.length,
-                    effect: const ExpandingDotsEffect(
-                      activeDotColor: Colors.black,
-                      dotColor: Colors.black26,
+                    effect: ExpandingDotsEffect(
+                      activeDotColor: activeDotColor,
+                      dotColor: dotColor,
                       dotHeight: 8,
                       dotWidth: 8,
                       expansionFactor: 3,
@@ -117,34 +140,45 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     width: double.infinity,
                     height: 56,
                     child: ElevatedButton(
-                      onPressed: () {
-                        if (_currentPage == _onboardingData.length - 1) {
-                          _completeOnboarding();
-                        } else {
-                          _pageController.nextPage(
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeInOut,
-                          );
-                        }
-                      },
+                      onPressed: _isCompleting
+                          ? null
+                          : () {
+                              if (_currentPage == _onboardingData.length - 1) {
+                                _completeOnboarding();
+                              } else {
+                                _pageController.nextPage(
+                                  duration: const Duration(milliseconds: 300),
+                                  curve: Curves.easeInOut,
+                                );
+                              }
+                            },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.black,
-                        foregroundColor: Colors.white,
+                        backgroundColor: buttonBackgroundColor,
+                        foregroundColor: buttonForegroundColor,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
                         ),
                         elevation: 0,
                       ),
-                      child: Text(
-                        _currentPage == _onboardingData.length - 1
-                            ? '시작하기'
-                            : '다음',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          fontFamily: 'SCDream',
-                        ),
-                      ),
+                      child: _isCompleting
+                          ? SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: buttonForegroundColor,
+                              ),
+                            )
+                          : Text(
+                              _currentPage == _onboardingData.length - 1
+                                  ? '시작하기'
+                                  : '다음',
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                fontFamily: 'SCDream',
+                              ),
+                            ),
                     ),
                   ),
                 ],
@@ -156,21 +190,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  Widget _buildPage(OnboardingData data) {
+  Widget _buildPage(
+    OnboardingData data, {
+    required Color primaryColor,
+    required Color secondaryColor,
+  }) {
     return Padding(
       padding: const EdgeInsets.all(40.0),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(data.icon, size: 120, color: Colors.black),
+          Icon(data.icon, size: 120, color: primaryColor),
           const SizedBox(height: 64),
           Text(
             data.title,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.bold,
-              color: Colors.black,
+              color: primaryColor,
               fontFamily: 'SCDream',
             ),
           ),
@@ -178,9 +216,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           Text(
             data.description,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 16,
-              color: Colors.black87,
+              color: secondaryColor,
               height: 1.5,
               fontFamily: 'SCDream',
             ),
