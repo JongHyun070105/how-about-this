@@ -14,6 +14,13 @@ export const CORS_HEADERS = {
   ...SECURITY_HEADERS,
 };
 
+export class JwtConfigError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "JwtConfigError";
+  }
+}
+
 export function jsonResponse(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -102,7 +109,7 @@ let signingKeyPromise;
 
 function getSigningKey(secret) {
   if (typeof secret !== "string" || secret.length === 0) {
-    throw new Error("JWT secret is not configured");
+    throw new JwtConfigError("JWT secret is not configured");
   }
   if (signingKeyPromise && signingKeySecret === secret) return signingKeyPromise;
   const pending = crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);

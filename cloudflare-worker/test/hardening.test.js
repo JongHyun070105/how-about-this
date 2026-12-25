@@ -308,9 +308,10 @@ test("App Check JWKS refreshes on rotated kid after cooldown and throttles forge
   t.mock.method(Date, "now", () => nowMs);
 
   let jwksFetches = 0;
+  let serveRotatedKey = false;
   t.mock.method(globalThis, "fetch", async () => {
     jwksFetches++;
-    const keys = jwksFetches === 1 ? [jwk1] : [jwk1, jwk2];
+    const keys = serveRotatedKey ? [jwk1, jwk2] : [jwk1];
     return new Response(JSON.stringify({ keys }), {
       status: 200,
       headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600" },
@@ -326,13 +327,17 @@ test("App Check JWKS refreshes on rotated kid after cooldown and throttles forge
     nowSeconds: Math.floor(nowMs / 1000),
   });
 
-  // Concurrent initial requests share a single JWKS fetch
+  // Each request executes fetch() in its own IoContext without cross-request Promise sharing;
+  // once cached, subsequent requests reuse cachedJwks with zero extra fetches.
   const initialResults = await Promise.all([
     verifyFirebaseAppCheckToken(token1, env),
     verifyFirebaseAppCheckToken(token1, env),
   ]);
   assert.equal(initialResults[0].sub, "1:123456789:android:abc");
-  assert.equal(jwksFetches, 1);
+  assert.equal(jwksFetches, 2);
+  const warmResult = await verifyFirebaseAppCheckToken(token1, env);
+  assert.equal(warmResult.sub, "1:123456789:android:abc");
+  assert.equal(jwksFetches, 2);
 
   // Immediately forged unknown kid is throttled by cooldown (no extra fetch)
   const token2 = await createSignedAppCheckToken({
@@ -343,13 +348,14 @@ test("App Check JWKS refreshes on rotated kid after cooldown and throttles forge
     nowSeconds: Math.floor(nowMs / 1000),
   });
   await assert.rejects(verifyFirebaseAppCheckToken(token2, env), /Unknown App Check key/);
-  assert.equal(jwksFetches, 1);
+  assert.equal(jwksFetches, 2);
 
   // After 60s cooldown, rotated kid triggers a single forced JWKS refresh and succeeds
+  serveRotatedKey = true;
   nowMs += 61_000;
   const rotatedResult = await verifyFirebaseAppCheckToken(token2, env);
   assert.equal(rotatedResult.sub, "1:123456789:android:abc");
-  assert.equal(jwksFetches, 2);
+  assert.equal(jwksFetches, 3);
 
   // Failed forced refresh still enforces cooldown so unknown kids cannot amplify outages
   nowMs += 61_000;
@@ -964,15 +970,19 @@ test("handleGeminiProxy forwards prevalidated requestBody to GeminiProxyV2 witho
 
   t.mock.method(globalThis, "fetch", async (url, options) => {
     upstreamUrl = String(url);
-    upstreamBodyText = new TextDecoder().decode(options.body);
+    upstreamBodyText = await new Response(options.body).text();
     return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "ok" }] } }] }), { status: 200 });
   });
 
   const proxyInstance = new GeminiProxyV2({}, { GEMINI_API_KEY: "test-key" });
+  const seenDoNames = [];
   const env = {
     JWT_SECRET: SECRET,
     GEMINI_PROXY_V2: {
-      idFromName: (name) => name,
+      idFromName: (name) => {
+        seenDoNames.push(name);
+        return name;
+      },
       get: () => ({
         fetch: async (req) => {
           forwardedUrl = req.url;
@@ -996,12 +1006,50 @@ test("handleGeminiProxy forwards prevalidated requestBody to GeminiProxyV2 witho
   );
 
   assert.equal(res.status, 200);
+  assert.deepEqual(seenDoNames, ["US_PROXY_h"]);
   assert.equal(new URL(forwardedUrl).pathname, "/prevalidated/generateContent");
   assert.equal(upstreamUrl, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent");
   const parsedForwarded = JSON.parse(forwardedBodyText);
   assert.equal(parsedForwarded.endpoint, undefined);
   assert.equal(parsedForwarded.contents[0].parts[0].text, "빠른 프록시 테스트");
   assert.equal(upstreamBodyText, forwardedBodyText);
+});
+
+test("missing JWT_SECRET surfaces as 500 instead of 401 and App Check defaults to fail-closed enforce", async () => {
+  const token = await generateJWT({ type: "access", deviceId: "dev-1", deviceHash: "hash-1" }, SECRET, 60);
+  const passLimiter = {
+    idFromName: (name) => name,
+    get: () => ({
+      fetch: async () => new Response(JSON.stringify({ allowed: true, retryAfter: 0 }), { status: 200 }),
+    }),
+  };
+
+  const missingSecretRes = await worker.fetch(
+    new Request("https://worker.test/api/server-time", {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    { RATE_LIMITER: passLimiter },
+    { waitUntil: () => {} },
+  );
+  assert.equal(missingSecretRes.status, 500);
+
+  const defaultEnforceRes = await handleTokenGeneration(
+    new Request("https://worker.test/api/auth/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ deviceId: "dev-1", appVersion: "1.16.0" }),
+    }),
+    { JWT_SECRET: SECRET },
+  );
+  assert.equal(defaultEnforceRes.status, 401);
+  assert.deepEqual(await defaultEnforceRes.json(), { error: "Valid app attestation required" });
+});
+
+test("wrangler.toml isolates top-level dev worker name from production and enables traces", () => {
+  const wranglerConfig = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(wranglerConfig, /^name\s*=\s*"reviewai-api-proxy-dev"/m);
+  assert.match(wranglerConfig, /\[env\.production\][\s\S]*?name\s*=\s*"reviewai-api-proxy"/);
+  assert.match(wranglerConfig, /\[observability\.traces\][\s\S]*?enabled\s*=\s*true/);
 });
 
 test("readJsonWithLimit stream-decodes split UTF-8 chunks and enforces byte limits", async () => {

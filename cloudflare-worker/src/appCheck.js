@@ -27,14 +27,12 @@ let cachedJwks;
 let cachedJwksExpiresAt = 0;
 let cachedJwksFetchedAt = 0;
 let lastJwksRefreshAt = 0;
-let inFlightJwksPromise;
 
 export function resetAppCheckJwksCacheForTesting() {
   cachedJwks = undefined;
   cachedJwksExpiresAt = 0;
   cachedJwksFetchedAt = 0;
   lastJwksRefreshAt = 0;
-  inFlightJwksPromise = undefined;
 }
 
 function decodeBase64Url(value) {
@@ -71,28 +69,19 @@ async function loadJwks(fetcher, { forceRefresh = false } = {}) {
   if (useCache && forceRefresh && cachedJwks && now - lastJwksRefreshAt < JWKS_REFRESH_COOLDOWN_MS) {
     return { jwks: cachedJwks, fromCache: true };
   }
-  if (useCache && inFlightJwksPromise) {
-    try {
-      return { jwks: await inFlightJwksPromise, fromCache: false };
-    } catch (error) {
-      if (!forceRefresh && cachedJwks && Date.now() - cachedJwksFetchedAt < STALE_JWKS_GRACE_MS) {
-        cachedJwksExpiresAt = Math.max(cachedJwksExpiresAt, Date.now() + JWKS_REFRESH_COOLDOWN_MS);
-        console.warn(JSON.stringify({ event: "app_check_jwks_stale_fallback", detail: error.message }));
-        return { jwks: cachedJwks, fromCache: true };
-      }
-      throw error;
-    }
-  }
   if (useCache && forceRefresh && cachedJwks) {
     lastJwksRefreshAt = now;
   }
 
-  const fetchPromise = (async () => {
+  // Execute fetch() within the current request's IoContext rather than sharing an
+  // in-flight Promise across requests (which throws in Cloudflare workerd).
+  try {
     let response;
     try {
       response = await fetcher(APP_CHECK_JWKS_URL, {
         headers: { Accept: "application/json" },
         signal: AbortSignal.timeout(JWKS_FETCH_TIMEOUT_MS),
+        cf: { cacheTtl: 300, cacheEverything: true },
       });
     } catch {
       throw new AppCheckUnavailableError("App Check keys unavailable");
@@ -116,14 +105,7 @@ async function loadJwks(fetcher, { forceRefresh = false } = {}) {
       cachedJwksExpiresAt = refreshedAt + cacheTtl(response);
       lastJwksRefreshAt = refreshedAt;
     }
-    return jwks;
-  })();
-
-  if (useCache) {
-    inFlightJwksPromise = fetchPromise;
-  }
-  try {
-    return { jwks: await fetchPromise, fromCache: false };
+    return { jwks, fromCache: false };
   } catch (error) {
     if (useCache && !forceRefresh && cachedJwks && now - cachedJwksFetchedAt < STALE_JWKS_GRACE_MS) {
       cachedJwksExpiresAt = Math.max(cachedJwksExpiresAt, Date.now() + JWKS_REFRESH_COOLDOWN_MS);
@@ -131,10 +113,6 @@ async function loadJwks(fetcher, { forceRefresh = false } = {}) {
       return { jwks: cachedJwks, fromCache: true };
     }
     throw error;
-  } finally {
-    if (useCache && inFlightJwksPromise === fetchPromise) {
-      inFlightJwksPromise = undefined;
-    }
   }
 }
 
@@ -203,7 +181,7 @@ export async function verifyFirebaseAppCheckToken(token, env, fetcher = globalTh
 }
 
 export async function assessAppCheckRequest(request, env) {
-  const mode = (env.APP_CHECK_ENFORCEMENT || "monitor").toLowerCase();
+  const mode = (env.APP_CHECK_ENFORCEMENT || "enforce").toLowerCase();
   if (!["off", "monitor", "enforce"].includes(mode)) {
     throw new Error("Invalid App Check enforcement mode");
   }
