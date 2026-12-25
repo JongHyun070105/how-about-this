@@ -1,12 +1,18 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:review_ai/core/utils/logger_service.dart';
 import 'package:review_ai/utils/network_utils.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// 스플래시 화면 초기화 시 사용되는 유틸리티성 헬퍼 메소드 제공
 class SplashHelper {
+  @visibleForTesting
+  static Future<bool> Function()? mockCheckInternetConnectivity;
+
   /// 인터넷 연결 활성화 여부 확인
   static Future<bool> checkInternetConnectivity() {
+    final mock = mockCheckInternetConnectivity;
+    if (mock != null) return mock();
     return NetworkUtils.checkInternetConnectivity();
   }
 

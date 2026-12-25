@@ -184,6 +184,8 @@ class ReviewViewModel extends StateNotifier<ReviewState> {
   Future<bool> validateImage(File image) async {
     try {
       return await _generateReviewUseCase.repository.validateImage(image);
+    } on ApiException {
+      rethrow;
     } catch (e) {
       LoggerService.e('Image validation error: $e');
       return false;
