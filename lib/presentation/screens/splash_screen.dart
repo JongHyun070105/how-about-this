@@ -63,15 +63,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     final stopwatch = Stopwatch()..start();
 
     try {
-      // 인터넷 연결 시도 (최대 2회)
-      int retryCount = 0;
+      // 인터넷 연결이 확인될 때까지 재시도하거나 사용자가 앱 종료를 선택하도록 대기
       bool isConnected = await SplashHelper.checkInternetConnectivity();
-      while (!isConnected && retryCount < 2) {
+      while (!isConnected) {
         if (!mounted) return;
         final shouldRetry = await _showConnectionErrorDialog();
         if (shouldRetry) {
           isConnected = await SplashHelper.checkInternetConnectivity();
-          retryCount++;
         } else {
           unawaited(SystemNavigator.pop());
           return;

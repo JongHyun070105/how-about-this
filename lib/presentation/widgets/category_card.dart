@@ -13,6 +13,10 @@ class CategoryCard extends StatelessWidget {
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
     final textTheme = Theme.of(context).textTheme;
+    final labelColor =
+        ThemeData.estimateBrightnessForColor(category.color) == Brightness.dark
+        ? Colors.white
+        : Colors.black87;
 
     return RepaintBoundary(
       child: Hero(
@@ -68,7 +72,7 @@ class CategoryCard extends StatelessWidget {
                           fontWeight: FontWeight.bold,
                           fontFamily: 'Do Hyeon',
                           fontSize: screenWidth * 0.045,
-                          color: Theme.of(context).textTheme.bodyLarge?.color,
+                          color: labelColor,
                         ),
                         textAlign: TextAlign.center,
                         softWrap: false,

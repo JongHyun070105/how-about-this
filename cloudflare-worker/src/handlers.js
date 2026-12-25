@@ -1,4 +1,4 @@
-import { CORS_HEADERS, jsonResponse, generateJWT, verifyJWT, sha256Hash, generateUUID, isVersionAtLeast, isTimeoutError, checkRateLimit } from "./utils.js";
+import { CORS_HEADERS, JwtConfigError, jsonResponse, generateJWT, verifyJWT, sha256Hash, generateUUID, isVersionAtLeast, isTimeoutError, checkRateLimit } from "./utils.js";
 import {
   MAX_GEMINI_REQUEST_BYTES,
   MAX_FOOD_INSIGHT_REQUEST_BYTES,
@@ -76,7 +76,8 @@ export async function handleTokenRefresh(request, env) {
   let decoded;
   try {
     decoded = await verifyJWT(refreshToken, env.JWT_SECRET, { expectedType: "refresh" });
-  } catch {
+  } catch (error) {
+    if (error instanceof JwtConfigError) throw error;
     return jsonResponse({ error: "Invalid refresh token", message: "Please re-authenticate" }, 401, CORS_HEADERS);
   }
   if (decoded.appId && appCheck.appId && decoded.appId !== appCheck.appId) {
@@ -137,19 +138,53 @@ async function enforceDeviceRateLimit(env, user, policy) {
   return null;
 }
 
-export async function handleGeminiProxy(request, env) {
+function getGeminiProxyStub(env, deviceHash) {
+  const shard = typeof deviceHash === "string" && deviceHash.length > 0 ? deviceHash[0] : "0";
+  const id = env.GEMINI_PROXY_V2.idFromName(`US_PROXY_${shard}`);
+  return env.GEMINI_PROXY_V2.get(id, { locationHint: "wnam" });
+}
+
+async function authenticateAccessRequest(request, env, {
+  requireDeviceId = false,
+  invalidMessage = "Authentication failed",
+  includeMissingHeaderMessage = true,
+  omitInvalidMessage = false,
+} = {}) {
   const authHeader = request.headers.get("Authorization");
-  if (!authHeader || !authHeader.startsWith("Bearer ")) return jsonResponse({ error: "No valid token provided", message: "Authorization header with Bearer token is required" }, 401, CORS_HEADERS);
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    const body = includeMissingHeaderMessage
+      ? { error: "No valid token provided", message: "Authorization header with Bearer token is required" }
+      : { error: "No valid token provided" };
+    return { response: jsonResponse(body, 401, CORS_HEADERS) };
+  }
   const token = authHeader.substring(7);
   let user;
   try {
     user = await verifyJWT(token, env.JWT_SECRET, { expectedType: "access" });
   } catch (error) {
-    return jsonResponse({ error: error.message === "Token expired" ? "Token expired" : "Invalid token", message: error.message === "Token expired" ? "Please refresh your token" : "Authentication failed" }, 401, CORS_HEADERS);
+    if (error instanceof JwtConfigError) throw error;
+    const isExpired = error.message === "Token expired";
+    const body = isExpired
+      ? { error: "Token expired", message: "Please refresh your token" }
+      : (omitInvalidMessage ? { error: "Invalid token" } : { error: "Invalid token", message: invalidMessage });
+    return { response: jsonResponse(body, 401, CORS_HEADERS) };
   }
-  if (!user.deviceHash) {
-    return jsonResponse({ error: "Invalid token payload", message: "Token missing required information" }, 401, CORS_HEADERS);
+  if (!user.deviceHash || (requireDeviceId && !user.deviceId)) {
+    return {
+      response: jsonResponse(
+        { error: "Invalid token payload", message: "Token missing required information" },
+        401,
+        CORS_HEADERS,
+      ),
+    };
   }
+  return { user };
+}
+
+export async function handleGeminiProxy(request, env) {
+  const auth = await authenticateAccessRequest(request, env);
+  if (auth.response) return auth.response;
+  const { user } = auth;
   const deviceLimited = await enforceDeviceRateLimit(env, user, DEVICE_AI_RATE_LIMIT);
   if (deviceLimited) return deviceLimited;
 
@@ -164,9 +199,8 @@ export async function handleGeminiProxy(request, env) {
     throw error;
   }
 
-  const id = env.GEMINI_PROXY_V2.idFromName("US_PROXY");
-  const stub = env.GEMINI_PROXY_V2.get(id, { locationHint: "wnam" });
-  // Forward the already-validated requestBody directly so the global DO does not
+  const stub = getGeminiProxyStub(env, user.deviceHash);
+  // Forward the already-validated requestBody directly so the DO does not
   // repeat 6MB JSON parsing and base64 regex validation.
   const sanitizedRequest = new Request(
     `https://gemini-proxy.internal/prevalidated/${normalized.endpoint}`,
@@ -180,16 +214,12 @@ export async function handleGeminiProxy(request, env) {
 }
 
 export async function handleKakaoLocalProxy(request, env, ctx) {
-  const authHeader = request.headers.get("Authorization");
-  if (!authHeader || !authHeader.startsWith("Bearer ")) return jsonResponse({ error: "No valid token provided", message: "Authorization header with Bearer token is required" }, 401, CORS_HEADERS);
-  const token = authHeader.substring(7);
-  let user;
-  try {
-    user = await verifyJWT(token, env.JWT_SECRET, { expectedType: "access" });
-  } catch (error) {
-    return jsonResponse({ error: error.message === "Token expired" ? "Token expired" : "Invalid token", message: error.message === "Token expired" ? "Please refresh your token" : "Token verification failed" }, 401, CORS_HEADERS);
-  }
-  if (!user.deviceId || !user.deviceHash) return jsonResponse({ error: "Invalid token payload", message: "Token missing required information" }, 401, CORS_HEADERS);
+  const auth = await authenticateAccessRequest(request, env, {
+    requireDeviceId: true,
+    invalidMessage: "Token verification failed",
+  });
+  if (auth.response) return auth.response;
+  const { user } = auth;
   const deviceLimited = await enforceDeviceRateLimit(env, user, DEVICE_API_RATE_LIMIT);
   if (deviceLimited) return deviceLimited;
   
@@ -277,18 +307,11 @@ export async function handleKakaoLocalProxy(request, env, ctx) {
 }
 
 export async function handleWeatherProxy(request, env, ctx) {
-  const authHeader = request.headers.get("Authorization");
-  if (!authHeader || !authHeader.startsWith("Bearer ")) return jsonResponse({ error: "No valid token provided", message: "Authorization header with Bearer token is required" }, 401, CORS_HEADERS);
-  const token = authHeader.substring(7);
-  let user;
-  try {
-    user = await verifyJWT(token, env.JWT_SECRET, { expectedType: "access" });
-  } catch (error) {
-    return jsonResponse({ error: error.message === "Token expired" ? "Token expired" : "Invalid token", message: error.message === "Token expired" ? "Please refresh your token" : "Token verification failed" }, 401, CORS_HEADERS);
-  }
-  if (!user.deviceHash) {
-    return jsonResponse({ error: "Invalid token payload", message: "Token missing required information" }, 401, CORS_HEADERS);
-  }
+  const auth = await authenticateAccessRequest(request, env, {
+    invalidMessage: "Token verification failed",
+  });
+  if (auth.response) return auth.response;
+  const { user } = auth;
   const deviceLimited = await enforceDeviceRateLimit(env, user, DEVICE_API_RATE_LIMIT);
   if (deviceLimited) return deviceLimited;
   const url = new URL(request.url);
@@ -353,18 +376,9 @@ export function handleConfig(env) {
 }
 
 export async function handleServerTime(request, env) {
-  const authHeader = request.headers.get("Authorization");
-  if (!authHeader || !authHeader.startsWith("Bearer ")) return jsonResponse({ error: "No valid token provided", message: "Authorization header with Bearer token is required" }, 401, CORS_HEADERS);
-  const token = authHeader.substring(7);
-  let user;
-  try {
-    user = await verifyJWT(token, env.JWT_SECRET, { expectedType: "access" });
-  } catch (error) {
-    return jsonResponse({ error: error.message === "Token expired" ? "Token expired" : "Invalid token", message: error.message === "Token expired" ? "Please refresh your token" : "Authentication failed" }, 401, CORS_HEADERS);
-  }
-  if (!user.deviceHash) {
-    return jsonResponse({ error: "Invalid token payload", message: "Token missing required information" }, 401, CORS_HEADERS);
-  }
+  const auth = await authenticateAccessRequest(request, env);
+  if (auth.response) return auth.response;
+  const { user } = auth;
   const deviceLimited = await enforceDeviceRateLimit(env, user, DEVICE_API_RATE_LIMIT);
   if (deviceLimited) return deviceLimited;
   const now = new Date();
@@ -372,18 +386,12 @@ export async function handleServerTime(request, env) {
 }
 
 export async function handleFoodInsight(request, env, ctx) {
-  const authHeader = request.headers.get("Authorization");
-  if (!authHeader || !authHeader.startsWith("Bearer ")) return jsonResponse({ error: "No valid token provided" }, 401, CORS_HEADERS);
-  const token = authHeader.substring(7);
-  let user;
-  try {
-    user = await verifyJWT(token, env.JWT_SECRET, { expectedType: "access" });
-  } catch (error) {
-    return jsonResponse({ error: error.message === "Token expired" ? "Token expired" : "Invalid token", message: error.message === "Token expired" ? "Please refresh your token" : undefined }, 401, CORS_HEADERS);
-  }
-  if (!user.deviceHash) {
-    return jsonResponse({ error: "Invalid token payload", message: "Token missing required information" }, 401, CORS_HEADERS);
-  }
+  const auth = await authenticateAccessRequest(request, env, {
+    includeMissingHeaderMessage: false,
+    omitInvalidMessage: true,
+  });
+  if (auth.response) return auth.response;
+  const { user } = auth;
   const deviceLimited = await enforceDeviceRateLimit(env, user, DEVICE_AI_RATE_LIMIT);
   if (deviceLimited) return deviceLimited;
   try {
@@ -401,8 +409,7 @@ export async function handleFoodInsight(request, env, ctx) {
     }
 
     const prompt = buildInsightPrompt({ categoryFrequency, topFoods, totalReviews, weeklyCount, streak });
-    const id = env.GEMINI_PROXY_V2.idFromName("US_PROXY");
-    const stub = env.GEMINI_PROXY_V2.get(id, { locationHint: "wnam" });
+    const stub = getGeminiProxyStub(env, user.deviceHash);
     const geminiRequest = new Request("https://gemini-proxy.internal/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

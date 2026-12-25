@@ -4,25 +4,33 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart' show Mock;
+import 'package:review_ai/core/exceptions.dart';
+import 'package:review_ai/core/splash_helper.dart';
 import 'package:review_ai/domain/repositories/review_repository.dart';
 import 'package:review_ai/domain/usecases/generate_review_usecase.dart';
 import 'package:review_ai/presentation/providers/app_providers.dart';
 import 'package:review_ai/presentation/providers/dependency_injection.dart';
 import 'package:review_ai/presentation/providers/review_provider.dart';
+import 'package:review_ai/presentation/screens/splash_screen.dart';
 import 'package:review_ai/presentation/viewmodels/review_viewmodel.dart';
 import 'package:review_ai/services/ad_service.dart';
 import 'package:review_ai/services/remote_config_service.dart';
 import 'package:review_ai/services/usage_tracking_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeReviewRepository extends Mock implements ReviewRepository {
   final bool validImage;
+  final Object? validationError;
   int validateCalls = 0;
 
-  _FakeReviewRepository({this.validImage = true});
+  _FakeReviewRepository({this.validImage = true, this.validationError});
 
   @override
   Future<bool> validateImage(File image) async {
     validateCalls++;
+    if (validationError != null) {
+      throw validationError!;
+    }
     return validImage;
   }
 }
@@ -31,8 +39,14 @@ class _GenerateReviewUseCaseFake extends Mock implements GenerateReviewUseCase {
   final Future<List<String>> Function()? onCall;
   final _FakeReviewRepository _repo;
 
-  _GenerateReviewUseCaseFake({this.onCall, bool validImage = true})
-    : _repo = _FakeReviewRepository(validImage: validImage);
+  _GenerateReviewUseCaseFake({
+    this.onCall,
+    bool validImage = true,
+    Object? validationError,
+  }) : _repo = _FakeReviewRepository(
+         validImage: validImage,
+         validationError: validationError,
+       );
 
   @override
   ReviewRepository get repository => _repo;
@@ -88,6 +102,10 @@ class _FakeAdService extends AdService {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('공유 리뷰 상태가 로딩 중이면 중복 생성 요청을 무시한다', (tester) async {
     final container = ProviderContainer(
       overrides: [
@@ -434,6 +452,88 @@ void main() {
     expect(find.text('입력 오류'), findsOneWidget);
     expect(container.read(reviewProvider).isLoading, isFalse);
     container.dispose();
+  });
+
+  testWidgets('이미지 검증 중 NetworkException 발생 시 부적절한 이미지가 아닌 네트워크 오류를 표시한다', (
+    tester,
+  ) async {
+    final useCase = _GenerateReviewUseCaseFake(
+      validationError: NetworkException('timeout'),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        generateReviewUseCaseProvider.overrideWithValue(useCase),
+        usageTrackingServiceProvider.overrideWithValue(
+          _FakeUsageTrackingService(reached: false),
+        ),
+        adServiceProvider.overrideWith((ref) => _FakeAdService()),
+      ],
+    );
+    BuildContext? buildContext;
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) {
+              buildContext = context;
+              return const Scaffold(body: SizedBox.shrink());
+            },
+          ),
+        ),
+      ),
+    );
+
+    final notifier = container.read(reviewProvider.notifier);
+    notifier.setFoodName('김치찌개');
+    notifier.setImage(File('dummy_food.jpg'));
+    notifier.setDeliveryRating(5);
+    notifier.setTasteRating(5);
+    notifier.setPortionRating(5);
+    notifier.setPriceRating(5);
+
+    await container
+        .read(reviewViewModelProvider.notifier)
+        .generateReviews(buildContext!);
+    await tester.pumpAndSettle();
+
+    expect(find.text('부적절한 이미지'), findsNothing);
+    expect(find.textContaining('네트워크'), findsOneWidget);
+    expect(container.read(reviewProvider).isLoading, isFalse);
+    container.dispose();
+  });
+
+  testWidgets('SplashScreen은 오프라인 재시도가 2회를 넘겨도 초기화/보안차단으로 진행하지 않고 재시도를 유지한다', (
+    tester,
+  ) async {
+    var checks = 0;
+    SplashHelper.mockCheckInternetConnectivity = () async {
+      checks++;
+      return false;
+    };
+    addTearDown(() => SplashHelper.mockCheckInternetConnectivity = null);
+
+    await tester.pumpWidget(
+      const ProviderScope(child: MaterialApp(home: SplashScreen())),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('네트워크 연결 오류'), findsOneWidget);
+
+    // 3회 연속 재시도해도 오프라인이면 계속 네트워크 오류 다이얼로그 유지
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.text('재시도'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('네트워크 연결 오류'), findsOneWidget);
+    }
+    expect(checks, 4);
+
+    // 앱 종료 선택 시 루프를 깔끔히 종료
+    await tester.tap(find.text('앱 종료'));
+    await tester.pump();
   });
 }
 

@@ -281,6 +281,7 @@ class AdService extends StateNotifier<AdState> {
       return _AdShowOutcome.failed;
     }
 
+    final ad = state.rewardedAd!;
     try {
       // 상태 초기화
       _rewardReceived = false;
@@ -289,7 +290,7 @@ class AdService extends StateNotifier<AdState> {
       final completer = Completer<_AdShowOutcome>();
       _adCompleter = completer;
 
-      await state.rewardedAd!.show(
+      await ad.show(
         onUserEarnedReward: (ad, reward) {
           LoggerService.d('보상 획득: ${reward.type}, ${reward.amount}');
           _rewardReceived = true;
@@ -306,7 +307,19 @@ class AdService extends StateNotifier<AdState> {
     } catch (e) {
       LoggerService.e('광고 표시 중 오류: $e');
       _rewardReceived = false;
+      final shouldCleanUpAd = mounted && identical(state.rewardedAd, ad);
+      if (shouldCleanUpAd) {
+        unawaited(ad.dispose());
+        state = state.copyWith(
+          clearRewardedAd: true,
+          isAdLoaded: false,
+          isAdShowing: false,
+        );
+      }
       _completeAd(_AdShowOutcome.failed);
+      if (shouldCleanUpAd) {
+        unawaited(loadAd());
+      }
       return _AdShowOutcome.failed;
     }
   }

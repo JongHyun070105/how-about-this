@@ -110,6 +110,10 @@ class CategoryPageWidget extends StatelessWidget {
                   categoryColorMap[cat['name']] ??
                   Theme.of(context).disabledColor;
               final shouldShowTitle = percent >= 8.0 && animationValue > 0.8;
+              final sliceTextColor =
+                  ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+                  ? Colors.white
+                  : Colors.black87;
 
               return PieChartSectionData(
                 color: color,
@@ -119,7 +123,7 @@ class CategoryPageWidget extends StatelessWidget {
                 titleStyle: TextStyle(
                   fontSize: shouldShowTitle ? (percent >= 15 ? 16 : 14) : 0,
                   fontWeight: FontWeight.bold,
-                  color: Theme.of(context).colorScheme.onTertiary,
+                  color: sliceTextColor,
                   fontFamily: 'Do Hyeon',
                 ),
                 titlePositionPercentageOffset: percent >= 15

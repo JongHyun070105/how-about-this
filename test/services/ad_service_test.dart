@@ -159,8 +159,11 @@ void main() {
       service.dispose();
     });
 
-    test('showAd 예외 및 중복 완료/dispose 시 StateError 없이 false를 반환한다', () async {
-      final ad = _FakeRewardedAd()..throwOnShow = true;
+    test('showAd 예외 시 깨진 광고를 정리하고 새 광고를 로드하며 dispose도 안전하다', () async {
+      final brokenAd = _FakeRewardedAd()..throwOnShow = true;
+      final replacementAd = _FakeRewardedAd();
+      var loadCalls = 0;
+
       final service = AdService(
         autoLoad: false,
         adLoader:
@@ -169,16 +172,25 @@ void main() {
               required request,
               required rewardedAdLoadCallback,
             }) async {
-              rewardedAdLoadCallback.onAdLoaded(ad);
+              loadCalls++;
+              rewardedAdLoadCallback.onAdLoaded(
+                loadCalls == 1 ? brokenAd : replacementAd,
+              );
             },
       );
 
       await service.loadAd();
       final result = await service.showAd(onUserEarnedReward: () {});
       expect(result, isFalse);
+      expect(brokenAd.disposed, isTrue);
+      expect(loadCalls, 2);
+      expect(service.state.rewardedAd, same(replacementAd));
+      expect(service.state.isAdLoaded, isTrue);
+      expect(service.state.isAdShowing, isFalse);
 
       // dispose 시에도 이미 완료된 completer로 인해 예외가 나지 않아야 함
       expect(service.dispose, returnsNormally);
+      expect(replacementAd.disposed, isTrue);
     });
 
     test(

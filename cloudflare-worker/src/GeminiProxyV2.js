@@ -22,10 +22,12 @@ export class GeminiProxyV2 {
       const pathname = new URL(request.url).pathname;
       let endpoint;
       let outboundBody;
+      let isStreamBody = false;
 
       if (PREVALIDATED_ENDPOINTS.has(pathname)) {
         endpoint = PREVALIDATED_ENDPOINTS.get(pathname);
-        outboundBody = await request.arrayBuffer();
+        outboundBody = request.body;
+        isStreamBody = request.body !== null;
       } else {
         const body = await readJsonWithLimit(request, MAX_GEMINI_REQUEST_BYTES);
         const normalized = normalizeGeminiRequest(body);
@@ -49,6 +51,7 @@ export class GeminiProxyV2 {
           "x-goog-api-key": apiKey,
         },
         body: outboundBody,
+        ...(isStreamBody ? { duplex: "half" } : {}),
         signal: AbortSignal.timeout(GEMINI_FETCH_TIMEOUT_MS),
       });
 
@@ -59,8 +62,14 @@ export class GeminiProxyV2 {
         return jsonResponse({ error: "Gemini API error" }, clientStatus, CORS_HEADERS);
       }
 
-      const data = await response.json();
-      return jsonResponse(data, 200, CORS_HEADERS);
+      const responseBody = await response.arrayBuffer();
+      return new Response(responseBody, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          ...CORS_HEADERS,
+        },
+      });
     } catch (error) {
       if (error instanceof RequestValidationError) {
         return jsonResponse({ error: error.message }, error.status, CORS_HEADERS);

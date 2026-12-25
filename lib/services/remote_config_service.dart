@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
 
@@ -9,12 +10,19 @@ class RemoteConfigService {
   RemoteConfigService._internal();
 
   FirebaseRemoteConfig? _customRemoteConfig;
+  bool get _canAccessRemoteConfig =>
+      _customRemoteConfig != null || Firebase.apps.isNotEmpty;
   FirebaseRemoteConfig get _remoteConfig =>
       _customRemoteConfig ?? FirebaseRemoteConfig.instance;
 
   @visibleForTesting
   set mockRemoteConfig(FirebaseRemoteConfig config) =>
       _customRemoteConfig = config;
+
+  @visibleForTesting
+  void resetForTesting() {
+    _customRemoteConfig = null;
+  }
 
   // Key Constants
   static const String keyReviewCooldownDays = 'review_cooldown_days';
@@ -32,6 +40,12 @@ class RemoteConfigService {
   static const int _defaultReviewTargetGenerationCount = 3;
 
   Future<void> initialize() async {
+    if (!_canAccessRemoteConfig) {
+      LoggerService.w(
+        'RemoteConfigService: Skipping initialization because Firebase is not initialized.',
+      );
+      return;
+    }
     try {
       // 1. 기본값(Defaults) 설정
       await _remoteConfig.setDefaults(const {
@@ -67,8 +81,14 @@ class RemoteConfigService {
   }
 
   int _getPositiveInt(String key, int fallback) {
-    final value = _remoteConfig.getInt(key);
-    return value > 0 ? value : fallback;
+    if (!_canAccessRemoteConfig) return fallback;
+    try {
+      final value = _remoteConfig.getInt(key);
+      return value > 0 ? value : fallback;
+    } catch (e) {
+      LoggerService.w('RemoteConfigService: Failed to read $key ($e)');
+      return fallback;
+    }
   }
 
   int get reviewCooldownDays =>
