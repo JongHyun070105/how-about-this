@@ -48,16 +48,23 @@ class HistoryCard extends ConsumerWidget {
                 runSpacing: screenHeight * 0.005,
                 children: [
                   if (entry.category.isNotEmpty)
-                    _buildTagChip(
-                      '${FoodInsightService.categoryEmojis[entry.category] ?? '🍽️'} ${entry.category}',
-                      FoodInsightService.categoryColors[entry.category] ??
+                    () {
+                      final chipBgColor =
+                          FoodInsightService.categoryColors[entry.category] ??
                           Theme.of(context).chipTheme.backgroundColor ??
-                          Theme.of(context).colorScheme.surfaceContainerHighest,
-                      Theme.of(context).brightness == Brightness.dark
+                          Theme.of(context).colorScheme.surfaceContainerHighest;
+                      final chipFgColor =
+                          ThemeData.estimateBrightnessForColor(chipBgColor) ==
+                              Brightness.dark
                           ? Colors.white
-                          : Colors.black87,
-                      screenWidth,
-                    ),
+                          : Colors.black87;
+                      return _buildTagChip(
+                        '${FoodInsightService.categoryEmojis[entry.category] ?? '🍽️'} ${entry.category}',
+                        chipBgColor,
+                        chipFgColor,
+                        screenWidth,
+                      );
+                    }(),
                   if (entry.reviewStyle.isNotEmpty)
                     _buildTagChip(
                       entry.reviewStyle,

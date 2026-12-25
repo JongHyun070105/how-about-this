@@ -71,6 +71,17 @@ class ReviewActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final backgroundColor = isEnabled
+        ? theme.primaryColor
+        : theme.disabledColor;
+    final foregroundColor = isEnabled
+        ? theme.colorScheme.onPrimary
+        : (ThemeData.estimateBrightnessForColor(backgroundColor) ==
+                  Brightness.dark
+              ? Colors.white
+              : Colors.black87);
+
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: responsive.horizontalPadding() * 0.8,
@@ -85,9 +96,7 @@ class ReviewActionButton extends StatelessWidget {
           boxShadow: isEnabled
               ? [
                   BoxShadow(
-                    color: Theme.of(
-                      context,
-                    ).primaryColor.withAlpha((0.3 * 255).round()),
+                    color: theme.primaryColor.withAlpha((0.3 * 255).round()),
                     blurRadius: responsive.isTablet ? 12.0 : 8.0,
                     offset: const Offset(0, 4),
                   ),
@@ -103,10 +112,10 @@ class ReviewActionButton extends StatelessWidget {
           child: ElevatedButton(
             onPressed: isEnabled ? onPressed : null,
             style: ElevatedButton.styleFrom(
-              backgroundColor: isEnabled
-                  ? Theme.of(context).primaryColor
-                  : Theme.of(context).disabledColor,
-              foregroundColor: Colors.white,
+              backgroundColor: backgroundColor,
+              foregroundColor: foregroundColor,
+              disabledBackgroundColor: theme.disabledColor,
+              disabledForegroundColor: foregroundColor,
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(
