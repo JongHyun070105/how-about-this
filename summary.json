@@ -2,14 +2,14 @@
   "repository": "JongHyun070105/how-about-this",
   "title": "how-about-this",
   "stars": 3,
-  "commits30d": 72,
+  "commits30d": 77,
   "mergedPullRequests30d": 0,
   "closedIssues30d": 0,
-  "reviews30d": 2,
+  "reviews30d": 3,
   "contributors": [
     {
       "login": "JongHyun070105",
-      "contributions": 467,
+      "contributions": 472,
       "recentCommits": 0,
       "pullRequests": 0,
       "reviews": 0
@@ -20,6 +20,13 @@
       "recentCommits": 0,
       "pullRequests": 0,
       "reviews": 0
+    },
+    {
+      "login": "Copilot",
+      "contributions": 0,
+      "recentCommits": 0,
+      "pullRequests": 0,
+      "reviews": 2
     },
     {
       "login": "dependabot[bot]",
@@ -34,48 +41,41 @@
       "recentCommits": 0,
       "pullRequests": 0,
       "reviews": 1
-    },
-    {
-      "login": "Copilot",
-      "contributions": 0,
-      "recentCommits": 0,
-      "pullRequests": 0,
-      "reviews": 1
     }
   ],
   "languages": [
     {
       "name": "Dart",
-      "bytes": 987225,
-      "share": 0.8853186286159086
+      "bytes": 1009769,
+      "share": 0.8859861087713388
     },
     {
       "name": "JavaScript",
-      "bytes": 123558,
-      "share": 0.11080371659401295
+      "bytes": 125619,
+      "share": 0.1102199503032345
     },
     {
       "name": "Ruby",
       "bytes": 1853,
-      "share": 0.001661723942186714
+      "share": 0.00162584933737646
     },
     {
       "name": "HTML",
       "bytes": 1216,
-      "share": 0.0010904783128435208
+      "share": 0.0010669362084456424
     }
   ],
   "latestRelease": {
     "tagName": "v1.16.0",
     "publishedAt": "2026-12-22T12:31:42Z"
   },
-  "lastCommitAt": "2026-12-23T12:47:24Z",
+  "lastCommitAt": "2026-12-24T12:00:08Z",
   "ci": {
     "workflow": "cicd.yml",
     "status": "completed",
     "conclusion": "success"
   },
-  "generatedAt": "2026-12-24T10:12:35.401Z",
+  "generatedAt": "2026-12-25T10:21:26.019Z",
   "configuration": {
     "themes": [
       "coral-day",
