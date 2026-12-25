@@ -200,10 +200,10 @@ class RecommendationService {
     for (final selection in history) {
       if (selection.selectedAt.isAfter(thirtyDaysAgo)) {
         recentCount++;
-        categoryStats[selection.category] =
-            (categoryStats[selection.category] ?? 0) + 1;
         if (selection.liked) {
           likedCount++;
+          categoryStats[selection.category] =
+              (categoryStats[selection.category] ?? 0) + 1;
           foodFrequency[selection.foodName] =
               (foodFrequency[selection.foodName] ?? 0) + 1;
         }

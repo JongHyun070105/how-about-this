@@ -19,6 +19,7 @@ class FakeFirebaseRemoteConfig implements FirebaseRemoteConfig {
 
   bool fetchAndActivateCalled = false;
   bool raiseExceptionOnFetch = false;
+  bool raiseExceptionOnGetInt = false;
 
   @override
   Future<void> setDefaults(Map<String, dynamic> defaults) async {
@@ -41,6 +42,9 @@ class FakeFirebaseRemoteConfig implements FirebaseRemoteConfig {
 
   @override
   int getInt(String key) {
+    if (raiseExceptionOnGetInt) {
+      throw StateError('remote config read error');
+    }
     if (_values.containsKey(key)) return _values[key] as int;
     if (_defaults.containsKey(key)) return _defaults[key] as int;
     return 0;
@@ -168,6 +172,20 @@ void main() {
         -5,
       );
 
+      expect(remoteConfigService.reviewCooldownDays, equals(14));
+      expect(remoteConfigService.maxDailyAiReviews, equals(5));
+      expect(remoteConfigService.maxDailyRecommendations, equals(40));
+      expect(remoteConfigService.reviewTargetRecommendationCount, equals(10));
+      expect(remoteConfigService.reviewTargetGenerationCount, equals(3));
+    });
+
+    test('Firebase 미초기화 상태나 getInt 예외 시 크래시 없이 기본값을 반환한다', () async {
+      fakeRemoteConfig.raiseExceptionOnGetInt = true;
+      expect(remoteConfigService.maxDailyAiReviews, equals(5));
+      expect(remoteConfigService.maxDailyRecommendations, equals(40));
+
+      remoteConfigService.resetForTesting();
+      await expectLater(remoteConfigService.initialize(), completes);
       expect(remoteConfigService.reviewCooldownDays, equals(14));
       expect(remoteConfigService.maxDailyAiReviews, equals(5));
       expect(remoteConfigService.maxDailyRecommendations, equals(40));
