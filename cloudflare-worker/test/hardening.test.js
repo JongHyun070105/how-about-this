@@ -309,8 +309,10 @@ test("App Check JWKS refreshes on rotated kid after cooldown and throttles forge
 
   let jwksFetches = 0;
   let serveRotatedKey = false;
-  t.mock.method(globalThis, "fetch", async () => {
+  const seenFetchOptions = [];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
     jwksFetches++;
+    seenFetchOptions.push(options);
     const keys = serveRotatedKey ? [jwk1, jwk2] : [jwk1];
     return new Response(JSON.stringify({ keys }), {
       status: 200,
@@ -350,12 +352,15 @@ test("App Check JWKS refreshes on rotated kid after cooldown and throttles forge
   await assert.rejects(verifyFirebaseAppCheckToken(token2, env), /Unknown App Check key/);
   assert.equal(jwksFetches, 2);
 
-  // After 60s cooldown, rotated kid triggers a single forced JWKS refresh and succeeds
+  // After 60s cooldown, rotated kid triggers a single forced JWKS refresh bypassing edge cache and succeeds
   serveRotatedKey = true;
   nowMs += 61_000;
   const rotatedResult = await verifyFirebaseAppCheckToken(token2, env);
   assert.equal(rotatedResult.sub, "1:123456789:android:abc");
   assert.equal(jwksFetches, 3);
+  assert.equal(seenFetchOptions[0].cf.cacheTtl, 300);
+  assert.equal(seenFetchOptions[2].cf.cacheTtl, 0);
+  assert.equal(seenFetchOptions[2].headers["Cache-Control"], "no-cache");
 
   // Failed forced refresh still enforces cooldown so unknown kids cannot amplify outages
   nowMs += 61_000;
@@ -1050,6 +1055,32 @@ test("wrangler.toml isolates top-level dev worker name from production and enabl
   assert.match(wranglerConfig, /^name\s*=\s*"reviewai-api-proxy-dev"/m);
   assert.match(wranglerConfig, /\[env\.production\][\s\S]*?name\s*=\s*"reviewai-api-proxy"/);
   assert.match(wranglerConfig, /\[observability\.traces\][\s\S]*?enabled\s*=\s*true/);
+});
+
+test("GeminiProxyV2 maps mid-body response timeouts to 504 instead of truncated 200", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    const failingStream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"candidates":['))
+      },
+      pull(controller) {
+        controller.error(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+      },
+    });
+    return new Response(failingStream, { status: 200 });
+  });
+
+  const proxyInstance = new GeminiProxyV2({}, { GEMINI_API_KEY: "test-key" });
+  const res = await proxyInstance.fetch(
+    new Request("https://gemini-proxy.internal/prevalidated/generateContent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contents: [{ parts: [{ text: "timeout body test" }] }] }),
+    }),
+  );
+
+  assert.equal(res.status, 504);
+  assert.deepEqual(await res.json(), { error: "Gemini API timeout" });
 });
 
 test("readJsonWithLimit stream-decodes split UTF-8 chunks and enforces byte limits", async () => {

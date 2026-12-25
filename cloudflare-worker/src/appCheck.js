@@ -79,9 +79,13 @@ async function loadJwks(fetcher, { forceRefresh = false } = {}) {
     let response;
     try {
       response = await fetcher(APP_CHECK_JWKS_URL, {
-        headers: { Accept: "application/json" },
+        headers: forceRefresh
+          ? { Accept: "application/json", "Cache-Control": "no-cache" }
+          : { Accept: "application/json" },
         signal: AbortSignal.timeout(JWKS_FETCH_TIMEOUT_MS),
-        cf: { cacheTtl: 300, cacheEverything: true },
+        cf: forceRefresh
+          ? { cacheTtl: 0, cacheEverything: false }
+          : { cacheTtl: 300, cacheEverything: true },
       });
     } catch {
       throw new AppCheckUnavailableError("App Check keys unavailable");

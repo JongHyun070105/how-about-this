@@ -62,7 +62,8 @@ export class GeminiProxyV2 {
         return jsonResponse({ error: "Gemini API error" }, clientStatus, CORS_HEADERS);
       }
 
-      return new Response(response.body, {
+      const responseBody = await response.arrayBuffer();
+      return new Response(responseBody, {
         status: 200,
         headers: {
           "Content-Type": "application/json; charset=utf-8",
