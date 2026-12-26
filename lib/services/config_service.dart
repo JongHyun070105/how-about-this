@@ -49,7 +49,9 @@ class ConfigService {
     final cachedConfigTime = _cachedConfigTimeMs;
     if (cachedConfig != null && cachedConfigTime != null) {
       final cacheAge = _nowMs() - cachedConfigTime;
-      if (cacheAge >= 0 && cacheAge < _cacheExpiry.inMilliseconds) {
+      if (cacheAge >= 0 &&
+          cacheAge < _cacheExpiry.inMilliseconds &&
+          _hasValidFirebaseConfig(cachedConfig)) {
         LoggerService.d('Using cached AdMob config');
         return Future.value(cachedConfig);
       }
@@ -83,8 +85,8 @@ class ConfigService {
         final cacheAge = _nowMs() - cachedTime;
         if (cacheAge >= 0 && cacheAge < _cacheExpiry.inMilliseconds) {
           final decodedCache = _decodeConfigMap(cachedData);
-          // firebase 블록이 없다면 구버전/손상 캐시이므로 무시하고 다시 가져옴
-          if (decodedCache != null && decodedCache['firebase'] != null) {
+          // firebase 키가 없거나 비어 있으면 구버전/손상 캐시이므로 무시하고 다시 가져옴
+          if (decodedCache != null && _hasValidFirebaseConfig(decodedCache)) {
             if (generation == _cacheGeneration) {
               _cachedConfig = decodedCache;
               _cachedConfigTimeMs = cachedTime;
@@ -108,7 +110,7 @@ class ConfigService {
       if (response.statusCode == 200) {
         final responseBody = utf8.decode(response.bodyBytes);
         final config = _decodeConfigMap(responseBody);
-        if (config != null) {
+        if (config != null && _hasValidFirebaseConfig(config)) {
           // 캐시 저장 (clearCache 이후 도착한 이전 응답은 캐시하지 않음)
           if (generation == _cacheGeneration) {
             final fetchedAt = _nowMs();
@@ -123,7 +125,9 @@ class ConfigService {
           LoggerService.d('AdMob config fetched and cached');
           return config;
         }
-        LoggerService.w('ConfigService fallback: invalid JSON object response');
+        LoggerService.w(
+          'ConfigService fallback: invalid JSON or missing Firebase keys',
+        );
         return _fallbackConfig(prefs);
       }
 
@@ -150,6 +154,17 @@ class ConfigService {
 
       return _defaultConfig();
     }
+  }
+
+  static bool _hasValidFirebaseConfig(Map<String, dynamic> config) {
+    final firebase = config['firebase'];
+    if (firebase is! Map<String, dynamic>) return false;
+    final androidKey = firebase['apiKeyAndroid'];
+    final iosKey = firebase['apiKeyIos'];
+    return androidKey is String &&
+        androidKey.trim().isNotEmpty &&
+        iosKey is String &&
+        iosKey.trim().isNotEmpty;
   }
 
   static Map<String, dynamic>? _decodeConfigMap(String raw) {
