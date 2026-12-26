@@ -77,7 +77,9 @@ class ReviewCardWidget extends StatelessWidget {
           Text(
             'AI 생성 리뷰',
             style: textTheme.bodySmall?.copyWith(
-              color: isSelected ? activeColor : Colors.grey.shade600,
+              color: isSelected
+                  ? (isDark ? const Color(0xFF93C5FD) : activeColor)
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
               fontFamily: 'Do Hyeon',
               fontSize: responsive.captionFontSize(),
               fontWeight: FontWeight.w600,

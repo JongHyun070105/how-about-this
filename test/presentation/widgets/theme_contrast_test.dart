@@ -4,11 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:review_ai/config/theme.dart';
 import 'package:review_ai/data/models/food_category.dart';
+import 'package:review_ai/data/models/location_models.dart';
 import 'package:review_ai/presentation/providers/review_provider.dart';
 import 'package:review_ai/presentation/screens/security_block_screen.dart';
 import 'package:review_ai/presentation/widgets/category_card.dart';
+import 'package:review_ai/presentation/widgets/common/error_widget.dart';
 import 'package:review_ai/presentation/widgets/history/dialogs/user_stats_pages/category_page.dart';
+import 'package:review_ai/presentation/widgets/history/dialogs/user_stats_pages/stats_page.dart';
 import 'package:review_ai/presentation/widgets/history/history_card.dart';
+import 'package:review_ai/presentation/widgets/restaurant_search/restaurant_list_widget.dart';
+import 'package:review_ai/presentation/widgets/restaurant_search/restaurant_state_widgets.dart';
+import 'package:review_ai/presentation/widgets/review/image_upload_section.dart';
+import 'package:review_ai/presentation/widgets/review_selection/review_card_widget.dart';
 import 'package:review_ai/presentation/widgets/review_selection/review_selection_widgets.dart';
 import 'package:review_ai/utils/responsive.dart';
 
@@ -182,6 +189,120 @@ void main() {
         expect(scaffold.backgroundColor, darkTheme.scaffoldBackgroundColor);
         expect(heading.style?.color, darkTheme.colorScheme.onSurface);
         expect(heading.style?.color, isNot(scaffold.backgroundColor));
+      },
+    );
+
+    testWidgets(
+      'ReviewCardWidget, CustomErrorWidget, and Restaurant widgets render with readable dark-mode contrast and no landscape overflow',
+      (tester) async {
+        final darkTheme = AppTheme.dark();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: darkTheme,
+              home: MediaQuery(
+                data: const MediaQueryData(
+                  size: Size(360, 320),
+                  textScaler: TextScaler.linear(1.5),
+                ),
+                child: Scaffold(
+                  body: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          height: 180,
+                          child: Builder(
+                            builder: (context) => ReviewCardWidget(
+                              review: '바삭하고 맛있었어요!',
+                              isSelected: true,
+                              responsive: Responsive(context),
+                              textTheme: Theme.of(context).textTheme,
+                              onTap: () {},
+                              onEdit: () {},
+                            ),
+                          ),
+                        ),
+                        const SizedBox(
+                          height: 95,
+                          width: 300,
+                          child: ImageUploadSection(),
+                        ),
+                        SizedBox(
+                          height: 150,
+                          child: CustomErrorWidget(
+                            message: '네트워크 오류',
+                            onRetry: () {},
+                          ),
+                        ),
+                        const SizedBox(
+                          height: 150,
+                          child: RestaurantPermissionErrorWidget(),
+                        ),
+                        SizedBox(
+                          height: 150,
+                          child: RestaurantLocationErrorWidget(
+                            message: '위치 없음',
+                            onRetry: () {},
+                          ),
+                        ),
+                        const SizedBox(
+                          height: 150,
+                          child: RestaurantNoResultsWidget(),
+                        ),
+                        SizedBox(
+                          height: 220,
+                          child: RestaurantListWidget(
+                            restaurants: const [
+                              KakaoPlace(
+                                id: '1',
+                                placeName: '강남 김치찌개',
+                                categoryName: '음식점 > 한식',
+                                phone: '02-123-4567',
+                                addressName: '서울시 강남구',
+                                x: '127.0',
+                                y: '37.5',
+                                distance: '150',
+                              ),
+                            ],
+                            foodName: '김치찌개',
+                            category: '한식',
+                            onTapRestaurant: (_) {},
+                          ),
+                        ),
+                        const SizedBox(
+                          width: 240,
+                          height: 360,
+                          child: StatsPageWidget(
+                            stats: {
+                              'recentSelections': 10,
+                              'likedPercentage': 80.0,
+                              'topFoods': [
+                                {'name': '김치찌개', 'count': 3},
+                              ],
+                            },
+                            remainingRecommendations: 35,
+                            remainingReviews: 3,
+                            maxRecommendations: 40,
+                            maxReviews: 5,
+                            history: [],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final headerText = tester.widget<Text>(find.text('AI 생성 리뷰'));
+        expect(headerText.style?.color, const Color(0xFF93C5FD));
+        final errorTitle = tester.widget<Text>(find.text('오류가 발생했습니다'));
+        expect(errorTitle.style?.color, darkTheme.colorScheme.onSurface);
       },
     );
   });

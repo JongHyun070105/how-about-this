@@ -24,7 +24,10 @@ class ImageLabelingService {
        _httpClient = httpClient,
        _apiProxyService = ApiProxyService(httpClient, ApiConfig.proxyUrl);
 
-  Future<List<String>> getLabels(File imageFile) async {
+  Future<List<String>> getLabels(
+    File imageFile, {
+    bool rethrowErrors = false,
+  }) async {
     try {
       final foodName = (await _apiProxyService.analyzeFoodImage(
         imageFile,
@@ -37,6 +40,7 @@ class ImageLabelingService {
       return [foodName];
     } catch (e) {
       LoggerService.e('Vision AI Error: $e');
+      if (rethrowErrors) rethrow;
       return [];
     }
   }

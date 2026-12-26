@@ -196,109 +196,124 @@ class _TodayRecommendationScreenState
     );
   }
 
-  void _showRecommendationDialog(
+  bool _isDialogFlowActive = false;
+
+  Future<void> _showRecommendationDialog(
     BuildContext _, {
     required String category,
     required List<FoodRecommendation> foods,
     required Color color,
-  }) {
-    void openDialog() async {
-      final history = await UserPreferenceService.getFoodSelectionHistory();
-      final sevenDaysAgo = DateTime.now().subtract(const Duration(days: 7));
-      final recentFoods = history
-          .where((s) => s.selectedAt.isAfter(sevenDaysAgo))
-          .map((s) => s.foodName)
-          .toSet()
-          .toList();
+  }) async {
+    if (_isDialogFlowActive) return;
+    _isDialogFlowActive = true;
+    try {
+      var keepOpening = true;
+      while (keepOpening && mounted) {
+        final history = await UserPreferenceService.getFoodSelectionHistory();
+        final sevenDaysAgo = DateTime.now().subtract(const Duration(days: 7));
+        final recentFoods = history
+            .where((s) => s.selectedAt.isAfter(sevenDaysAgo))
+            .map((s) => s.foodName)
+            .toSet()
+            .toList();
 
-      final analysis = await UserPreferenceService.analyzeUserPreferences();
-      if (!mounted) return;
+        final analysis = await UserPreferenceService.analyzeUserPreferences();
+        if (!mounted) return;
 
-      final weatherState = ref.read(weatherViewModelProvider);
-      final resultTuple = RecommendationService.pickSmartFood(
-        foods,
-        recentFoods,
-        analysis,
-        weather: weatherState.value?.condition,
-      );
+        final weatherState = ref.read(weatherViewModelProvider);
+        final resultTuple = RecommendationService.pickSmartFood(
+          foods,
+          recentFoods,
+          analysis,
+          weather: weatherState.value?.condition,
+        );
 
-      ref.read(selectedFoodProvider.notifier).state = resultTuple.food;
+        ref.read(selectedFoodProvider.notifier).state = resultTuple.food;
 
-      final result = await showGeneralDialog<dynamic>(
-        context: context,
-        barrierDismissible: true,
-        barrierLabel: MaterialLocalizations.of(
+        final result = await showGeneralDialog<dynamic>(
+          context: context,
+          barrierDismissible: true,
+          barrierLabel: MaterialLocalizations.of(
+            context,
+          ).modalBarrierDismissLabel,
+          barrierColor: Colors.black54,
+          transitionDuration: const Duration(milliseconds: 280),
+          pageBuilder: (dialogContext, animation, secondaryAnimation) =>
+              FoodRecommendationDialog(
+                category: category,
+                recommended: resultTuple.food,
+                foods: foods,
+                color: color,
+                reason: resultTuple.reason,
+              ),
+          transitionBuilder:
+              (dialogContext, animation, secondaryAnimation, child) {
+                final offsetAnimation =
+                    Tween<Offset>(
+                      begin: const Offset(0, -0.3),
+                      end: Offset.zero,
+                    ).animate(
+                      CurvedAnimation(
+                        parent: animation,
+                        curve: Curves.easeOutBack,
+                      ),
+                    );
+                return SlideTransition(position: offsetAnimation, child: child);
+              },
+        );
+
+        if (!mounted) return;
+        keepOpening = await _handleDialogResult(result);
+      }
+    } catch (e, stack) {
+      LoggerService.e('추천 다이얼로그 표시 중 오류 발생', e, stack);
+      if (mounted) {
+        showAppDialog(
           context,
-        ).modalBarrierDismissLabel,
-        barrierColor: Colors.black54,
-        transitionDuration: const Duration(milliseconds: 280),
-        pageBuilder: (dialogContext, animation, secondaryAnimation) =>
-            FoodRecommendationDialog(
-              category: category,
-              recommended: resultTuple.food,
-              foods: foods,
-              color: color,
-              reason: resultTuple.reason,
-            ),
-        transitionBuilder:
-            (dialogContext, animation, secondaryAnimation, child) {
-              final offsetAnimation =
-                  Tween<Offset>(
-                    begin: const Offset(0, -0.3),
-                    end: Offset.zero,
-                  ).animate(
-                    CurvedAnimation(
-                      parent: animation,
-                      curve: Curves.easeOutBack,
-                    ),
-                  );
-              return SlideTransition(position: offsetAnimation, child: child);
-            },
-      );
-
-      if (!mounted) return;
-      await _handleDialogResult(result, openDialog);
+          title: '오류',
+          message: '추천을 표시하는 중 문제가 발생했습니다. 다시 시도해주세요.',
+          isError: true,
+        );
+      }
+    } finally {
+      _isDialogFlowActive = false;
     }
-
-    openDialog();
   }
 
-  Future<void> _handleDialogResult(
-    dynamic result,
-    VoidCallback openDialog,
-  ) async {
-    if (!mounted) return;
-    if (result == 'search') return;
+  Future<bool> _handleDialogResult(dynamic result) async {
+    if (!mounted) return false;
+    if (result == 'search') return false;
 
     if (result == true) {
       final usageTrackingService = ref.read(usageTrackingServiceProvider);
       final hasReachedLimit = await usageTrackingService
           .hasReachedTotalRecommendationLimit();
 
-      if (!mounted) return;
+      if (!mounted) return false;
       if (hasReachedLimit) {
         showAppDialog(
           context,
           title: '일일 추천 한도 초과',
           message: '오늘의 음식 추천 한도에 도달했습니다. 내일 다시 이용해주세요!',
         );
-        return;
+        return false;
       }
 
       final incremented = await usageTrackingService
           .incrementTotalRecommendationCount();
-      if (!mounted) return;
+      if (!mounted) return false;
       if (!incremented) {
         showAppDialog(
           context,
           title: '일일 추천 한도 초과',
           message: '오늘의 음식 추천 한도에 도달했습니다. 내일 다시 이용해주세요!',
         );
-        return;
+        return false;
       }
-      openDialog();
+      return true;
     } else {
       await _showReviewPromptIfNeeded();
+      return false;
     }
   }
 

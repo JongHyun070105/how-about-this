@@ -327,4 +327,79 @@ void main() {
     expect(container.read(todayRecommendationViewModelProvider), isFalse);
     container.dispose();
   });
+
+  testWidgets('추천 다이얼로그가 열려 있는 동안 로딩 상태를 유지하고 닫힌 뒤에 인앱 리뷰를 트리거한다', (
+    tester,
+  ) async {
+    UserPreferenceService.setStorageServiceForTesting(_InMemoryStorage());
+    UserPreferenceService.clearCache();
+
+    final dialogCompleter = Completer<void>();
+    var reviewPromptCalls = 0;
+    final repo = _CapturingRepository();
+    final container = ProviderContainer(
+      overrides: [
+        usageTrackingServiceProvider.overrideWithValue(_FakeUsageService()),
+        appReviewServiceProvider.overrideWithValue(
+          _CountingAppReviewService(() => reviewPromptCalls++),
+        ),
+        getRecommendationsUseCaseProvider.overrideWithValue(
+          GetRecommendationsUseCase(repo),
+        ),
+      ],
+    );
+    BuildContext? buildContext;
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) {
+              buildContext = context;
+              return const Scaffold(body: SizedBox.shrink());
+            },
+          ),
+        ),
+      ),
+    );
+
+    const category = FoodCategory(
+      name: '한식',
+      imageUrl: 'assets/images/categories/korean.svg',
+      color: Colors.red,
+    );
+
+    final tapFuture = container
+        .read(todayRecommendationViewModelProvider.notifier)
+        .handleCategoryTap(
+          buildContext!,
+          category,
+          (ctx, {required category, required foods, required color}) =>
+              dialogCompleter.future,
+        );
+
+    await tester.pump();
+    // 다이얼로그가 닫히기 전까지는 로딩 상태 유지 + 인앱 리뷰 미호출
+    expect(container.read(todayRecommendationViewModelProvider), isTrue);
+    expect(reviewPromptCalls, 0);
+
+    dialogCompleter.complete();
+    await tapFuture;
+
+    expect(reviewPromptCalls, 1);
+    expect(container.read(todayRecommendationViewModelProvider), isFalse);
+    container.dispose();
+  });
+}
+
+class _CountingAppReviewService extends Mock implements AppReviewService {
+  final VoidCallback onCalled;
+
+  _CountingAppReviewService(this.onCalled);
+
+  @override
+  Future<void> onRecommendationReceived() async {
+    onCalled();
+  }
 }

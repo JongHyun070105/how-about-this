@@ -15,16 +15,19 @@ class InsightHeader extends StatelessWidget {
           size: 18,
         ),
         const SizedBox(width: 6),
-        Text(
-          '나의 식습관 인사이트',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontFamily: 'Do Hyeon',
-            fontSize: 15,
-            color: Theme.of(context).textTheme.bodyLarge?.color,
+        Expanded(
+          child: Text(
+            '나의 식습관 인사이트',
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontFamily: 'Do Hyeon',
+              fontSize: 15,
+              color: Theme.of(context).textTheme.bodyLarge?.color,
+            ),
           ),
         ),
-        const Spacer(),
+        if (isAi) const SizedBox(width: 8),
         if (isAi)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -271,13 +274,16 @@ class EmptyInsightCard extends StatelessWidget {
                 size: 18,
               ),
               const SizedBox(width: 6),
-              Text(
-                '나의 식습관 인사이트',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontFamily: 'Do Hyeon',
-                  fontSize: 15,
-                  color: Theme.of(context).textTheme.bodyLarge?.color,
+              Expanded(
+                child: Text(
+                  '나의 식습관 인사이트',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontFamily: 'Do Hyeon',
+                    fontSize: 15,
+                    color: Theme.of(context).textTheme.bodyLarge?.color,
+                  ),
                 ),
               ),
             ],

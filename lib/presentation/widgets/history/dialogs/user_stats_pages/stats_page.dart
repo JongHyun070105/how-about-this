@@ -181,26 +181,31 @@ class StatsPageWidget extends StatelessWidget {
       padding: EdgeInsets.symmetric(
         horizontal: (screenSize.width * 0.02).clamp(8.0, 16.0),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            '매일 00:00시에 초기화됩니다',
-            style: TextStyle(
-              fontFamily: 'Do Hyeon',
-              fontSize: 10,
-              color: Theme.of(context).disabledColor,
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            Text(
+              '매일 00:00시에 초기화됩니다',
+              style: TextStyle(
+                fontFamily: 'Do Hyeon',
+                fontSize: 10,
+                color: Theme.of(context).disabledColor,
+              ),
             ),
-          ),
-          Text(
-            "현재 시간: ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}",
-            style: TextStyle(
-              fontFamily: 'Do Hyeon',
-              fontSize: 10,
-              color: Theme.of(context).disabledColor,
+            Text(
+              "현재 시간: ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}",
+              style: TextStyle(
+                fontFamily: 'Do Hyeon',
+                fontSize: 10,
+                color: Theme.of(context).disabledColor,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -224,7 +229,14 @@ class StatsPageWidget extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(label, style: style),
+              Flexible(
+                child: Text(
+                  label,
+                  style: style,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
               Text(
                 '$used / $max',
                 style: style.copyWith(

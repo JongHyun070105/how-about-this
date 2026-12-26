@@ -54,9 +54,11 @@ class RestaurantListWidget extends StatelessWidget {
             label: '검색 필터: $foodName 및 $category',
             child: Text(
               '$foodName • $category',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: Colors.grey[600]),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.72),
+              ),
             ),
           ),
         ],
@@ -98,19 +100,22 @@ class _RestaurantCard extends StatelessWidget {
   }
 
   Widget _buildSubtitle(BuildContext context) {
+    final secondaryColor = Theme.of(
+      context,
+    ).colorScheme.onSurface.withValues(alpha: 0.72);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 4),
         Text(
           restaurant.roadAddressName ?? restaurant.addressName,
-          style: TextStyle(color: Colors.grey[600], fontSize: 14),
+          style: TextStyle(color: secondaryColor, fontSize: 14),
         ),
         if (restaurant.phone.isNotEmpty) ...[
           const SizedBox(height: 2),
           Text(
             restaurant.phone,
-            style: TextStyle(color: Colors.grey[600], fontSize: 14),
+            style: TextStyle(color: secondaryColor, fontSize: 14),
           ),
         ],
         const SizedBox(height: 4),
