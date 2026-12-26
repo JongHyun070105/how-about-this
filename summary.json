@@ -2,14 +2,14 @@
   "repository": "JongHyun070105/how-about-this",
   "title": "how-about-this",
   "stars": 3,
-  "commits30d": 77,
+  "commits30d": 84,
   "mergedPullRequests30d": 0,
   "closedIssues30d": 0,
-  "reviews30d": 3,
+  "reviews30d": 5,
   "contributors": [
     {
       "login": "JongHyun070105",
-      "contributions": 472,
+      "contributions": 479,
       "recentCommits": 0,
       "pullRequests": 0,
       "reviews": 0
@@ -26,6 +26,13 @@
       "contributions": 0,
       "recentCommits": 0,
       "pullRequests": 0,
+      "reviews": 3
+    },
+    {
+      "login": "chatgpt-codex-connector[bot]",
+      "contributions": 0,
+      "recentCommits": 0,
+      "pullRequests": 0,
       "reviews": 2
     },
     {
@@ -34,48 +41,41 @@
       "recentCommits": 0,
       "pullRequests": 0,
       "reviews": 0
-    },
-    {
-      "login": "chatgpt-codex-connector[bot]",
-      "contributions": 0,
-      "recentCommits": 0,
-      "pullRequests": 0,
-      "reviews": 1
     }
   ],
   "languages": [
     {
       "name": "Dart",
-      "bytes": 1009769,
-      "share": 0.8859861087713388
+      "bytes": 1024764,
+      "share": 0.8860655078584009
     },
     {
       "name": "JavaScript",
-      "bytes": 125619,
-      "share": 0.1102199503032345
+      "bytes": 127445,
+      "share": 0.11019573155283939
     },
     {
       "name": "Ruby",
       "bytes": 1853,
-      "share": 0.00162584933737646
+      "share": 0.001602202444720557
     },
     {
       "name": "HTML",
       "bytes": 1216,
-      "share": 0.0010669362084456424
+      "share": 0.0010514183339342673
     }
   ],
   "latestRelease": {
     "tagName": "v1.16.0",
     "publishedAt": "2026-12-22T12:31:42Z"
   },
-  "lastCommitAt": "2026-12-24T12:00:08Z",
+  "lastCommitAt": "2026-12-25T15:01:26Z",
   "ci": {
     "workflow": "cicd.yml",
     "status": "completed",
     "conclusion": "success"
   },
-  "generatedAt": "2026-12-25T10:21:26.019Z",
+  "generatedAt": "2026-12-26T09:49:02.028Z",
   "configuration": {
     "themes": [
       "coral-day",
