@@ -173,5 +173,20 @@ void main() {
       final labels = await service.getLabels(dummyFile);
       expect(labels, isEmpty);
     });
+
+    test('rethrowErrors가 true이면 API 오류 예외를 그대로 전파한다', () async {
+      final mockClient = MockClient((request) async {
+        return http.Response('Internal Server Error', 500);
+      });
+
+      final service = ImageLabelingService(httpClient: mockClient);
+      final dummyFile = File('${tempDir.path}/pizza.jpg')
+        ..writeAsBytesSync([1, 2, 3, 4]);
+
+      await expectLater(
+        service.getLabels(dummyFile, rethrowErrors: true),
+        throwsException,
+      );
+    });
   });
 }

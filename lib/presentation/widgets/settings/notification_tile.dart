@@ -63,6 +63,9 @@ class NotificationTile extends StatelessWidget {
           CupertinoSwitch(
             value: value,
             activeTrackColor: Theme.of(context).colorScheme.primary,
+            thumbColor: value
+                ? Theme.of(context).colorScheme.onPrimary
+                : Colors.white,
             onChanged: onChanged,
           ),
         ],

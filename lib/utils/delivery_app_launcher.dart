@@ -176,10 +176,15 @@ abstract class DeliveryAppLauncher {
         : 'market://details?id=${appInfo.packageName}';
 
     try {
-      var launched = await _launch(
-        Uri.parse(storeUrl),
-        mode: LaunchMode.externalApplication,
-      );
+      var launched = false;
+      try {
+        launched = await _launch(
+          Uri.parse(storeUrl),
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {
+        launched = false;
+      }
       if (!launched && !isIOS) {
         launched = await _launch(
           Uri.parse(
@@ -233,9 +238,9 @@ abstract class DeliveryAppLauncher {
             'sn=$startName&'
             'en=$endName';
         webUrl =
-            'https://map.kakao.com/link/to/'
-            '$endName,${restaurant.y},${restaurant.x}/'
-            'from/$startName,$currentLat,$currentLng';
+            'https://map.kakao.com/link/from/'
+            '$startName,$currentLat,$currentLng/'
+            'to/$endName,${restaurant.y},${restaurant.x}';
       } else {
         final endName = Uri.encodeComponent(restaurant.placeName);
         appScheme = 'kakaomap://look?p=${restaurant.y},${restaurant.x}&app=1';
@@ -246,8 +251,12 @@ abstract class DeliveryAppLauncher {
 
       final uri = Uri.parse(appScheme);
       var launched = false;
-      if (await _canLaunch(uri)) {
-        launched = await _launch(uri, mode: LaunchMode.externalApplication);
+      try {
+        if (await _canLaunch(uri)) {
+          launched = await _launch(uri, mode: LaunchMode.externalApplication);
+        }
+      } catch (_) {
+        launched = false;
       }
       if (!launched) {
         launched = await _launch(

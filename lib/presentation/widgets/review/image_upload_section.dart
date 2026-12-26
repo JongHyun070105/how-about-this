@@ -66,29 +66,36 @@ class ImageUploadSection extends ConsumerWidget {
   ) {
     if (isPicking) {
       return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 12.0),
-            Text(
-              '이미지 처리 중...',
-              style: TextStyle(
-                fontSize: 14.0,
-                fontFamily: 'SCDream',
-                color: Theme.of(context).disabledColor,
-              ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const CircularProgressIndicator(),
+                const SizedBox(height: 12.0),
+                Text(
+                  '이미지 처리 중...',
+                  style: TextStyle(
+                    fontSize: 14.0,
+                    fontFamily: 'SCDream',
+                    color: Theme.of(context).disabledColor,
+                  ),
+                ),
+                const SizedBox(height: 4.0),
+                Text(
+                  '잠시만 기다려주세요',
+                  style: TextStyle(
+                    fontSize: 12.0,
+                    fontFamily: 'SCDream',
+                    color: Theme.of(context).disabledColor,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 4.0),
-            Text(
-              '잠시만 기다려주세요',
-              style: TextStyle(
-                fontSize: 12.0,
-                fontFamily: 'SCDream',
-                color: Theme.of(context).disabledColor,
-              ),
-            ),
-          ],
+          ),
         ),
       );
     }
@@ -111,41 +118,48 @@ class ImageUploadSection extends ConsumerWidget {
 
   Widget _buildEmptyPlaceholder(BuildContext context) {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16.0),
-            decoration: BoxDecoration(
-              color: Theme.of(context).hoverColor,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.add_photo_alternate_outlined,
-              size: 48.0,
-              color: Theme.of(context).disabledColor,
-            ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Padding(
+          padding: const EdgeInsets.all(8.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16.0),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).hoverColor,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.add_photo_alternate_outlined,
+                  size: 48.0,
+                  color: Theme.of(context).disabledColor,
+                ),
+              ),
+              const SizedBox(height: 16.0),
+              Text(
+                '이미지 업로드',
+                style: TextStyle(
+                  fontSize: 16.0,
+                  fontFamily: 'SCDream',
+                  color: Theme.of(context).textTheme.bodyMedium?.color,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4.0),
+              Text(
+                '탭하여 사진 선택',
+                style: TextStyle(
+                  fontSize: 12.0,
+                  fontFamily: 'SCDream',
+                  color: Theme.of(context).disabledColor,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 16.0),
-          Text(
-            '이미지 업로드',
-            style: TextStyle(
-              fontSize: 16.0,
-              fontFamily: 'SCDream',
-              color: Theme.of(context).textTheme.bodyMedium?.color,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 4.0),
-          Text(
-            '탭하여 사진 선택',
-            style: TextStyle(
-              fontSize: 12.0,
-              fontFamily: 'SCDream',
-              color: Theme.of(context).disabledColor,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

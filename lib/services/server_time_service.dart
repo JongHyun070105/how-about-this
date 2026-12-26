@@ -8,6 +8,7 @@ import 'package:review_ai/core/utils/logger_service.dart';
 /// 서버 시간 서비스 (시스템 시간 조작 방지)
 class ServerTimeService {
   static DateTime? _cachedServerTime;
+  static DateTime? _cachedLocalTime;
   static Stopwatch? _cacheAge;
   static Stopwatch? _failureBackoff;
   static Future<({DateTime time, bool isFallback})>? _inFlightRequest;
@@ -43,10 +44,13 @@ class ServerTimeService {
   static Future<({DateTime time, bool isFallback})>
   _getServerTimeResult() async {
     try {
-      // 캐시 확인
+      // 캐시 확인 (절전 모드 중 Stopwatch 정지로 인한 장기 스테일 방지를 위해 벽시계 경과도 함께 확인)
       if (_cachedServerTime != null && _cacheAge != null) {
         final cacheAge = _cacheAge!.elapsed;
-        if (cacheAge < cacheExpiry) {
+        final wallDelta = _cachedLocalTime != null
+            ? _now().difference(_cachedLocalTime!)
+            : Duration.zero;
+        if (cacheAge < cacheExpiry && wallDelta < cacheExpiry) {
           // 캐시된 시간 + 경과 시간
           final serverTime = _cachedServerTime!.add(cacheAge);
           LoggerService.d('Using cached server time: $serverTime');
@@ -138,6 +142,7 @@ class ServerTimeService {
 
           // 캐시 저장
           _cachedServerTime = serverTime;
+          _cachedLocalTime = localTime;
           _cacheAge = Stopwatch()..start();
           _failureBackoff = null;
         }
@@ -161,14 +166,23 @@ class ServerTimeService {
     }
   }
 
-  /// 현재 날짜 가져오기 (서버 시간 기준)
-  static Future<DateTime> getCurrentDate() async {
-    final serverTime = await getServerTime();
+  /// 현재 날짜와 폴백 여부를 함께 가져옵니다 (서버 시간 기준).
+  static Future<({DateTime date, bool isFallback})>
+  getCurrentDateResult() async {
+    final result = await _getServerTimeResult();
     // 서버는 UTC를 반환하고 일일 사용량 제한은 한국 날짜를 기준으로 한다.
     // 실패 시 로컬 시간으로 폴백하더라도 이를 UTC로 바꾼 뒤 같은 KST 날짜
     // 계산을 적용해 서버 성공/실패 경로의 기준을 일치시킨다.
-    final koreaTime = serverTime.toUtc().add(const Duration(hours: 9));
-    return DateTime.utc(koreaTime.year, koreaTime.month, koreaTime.day);
+    final koreaTime = result.time.toUtc().add(const Duration(hours: 9));
+    return (
+      date: DateTime.utc(koreaTime.year, koreaTime.month, koreaTime.day),
+      isFallback: result.isFallback,
+    );
+  }
+
+  /// 현재 날짜 가져오기 (서버 시간 기준)
+  static Future<DateTime> getCurrentDate() async {
+    return (await getCurrentDateResult()).date;
   }
 
   /// 시스템 시간 조작 감지
@@ -210,6 +224,7 @@ class ServerTimeService {
   static void clearCache() {
     _cacheGeneration++;
     _cachedServerTime = null;
+    _cachedLocalTime = null;
     _cacheAge = null;
     _failureBackoff = null;
     _inFlightRequest = null;

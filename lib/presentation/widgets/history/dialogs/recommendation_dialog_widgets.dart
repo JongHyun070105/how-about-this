@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:review_ai/core/utils/logger_service.dart';
 import 'package:review_ai/data/models/food_recommendation.dart';
 import 'package:review_ai/presentation/screens/restaurant_search_screen.dart';
+import 'package:review_ai/presentation/widgets/common/app_dialogs.dart';
 import 'package:review_ai/services/user_preference_service.dart';
 
 /// 음식 추천 다이얼로그 — 좋아요/다른걸로/근처음식점 버튼
@@ -40,9 +42,7 @@ class _RecommendationDialogButtonsState
                 context: context,
                 icon: Icons.thumb_up,
                 label: '좋아요!',
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? Colors.green.shade700
-                    : Colors.green.shade400,
+                color: Colors.green.shade800,
                 sw: sw,
                 sh: sh,
                 onPressed: _isSubmitting ? null : _onLikedAndSearch,
@@ -54,7 +54,7 @@ class _RecommendationDialogButtonsState
                 context: context,
                 icon: Icons.thumb_down,
                 label: '다른 걸로',
-                color: Theme.of(context).disabledColor,
+                color: Colors.grey.shade700,
                 sw: sw,
                 sh: sh,
                 onPressed: _isSubmitting ? null : _onDisliked,
@@ -78,11 +78,17 @@ class _RecommendationDialogButtonsState
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);
-    } catch (_) {
+    } catch (e, stack) {
+      LoggerService.e('Failed to record disliked food selection', e, stack);
       if (mounted) {
         setState(() => _isSubmitting = false);
+        showAppDialog(
+          context,
+          title: '오류',
+          message: '선택을 저장하지 못했습니다. 잠시 후 다시 시도해주세요.',
+          isError: true,
+        );
       }
-      rethrow;
     }
   }
 
@@ -108,11 +114,17 @@ class _RecommendationDialogButtonsState
           ),
         ),
       );
-    } catch (_) {
+    } catch (e, stack) {
+      LoggerService.e('Failed to record liked food selection', e, stack);
       if (mounted) {
         setState(() => _isSubmitting = false);
+        showAppDialog(
+          context,
+          title: '오류',
+          message: '선택을 저장하지 못했습니다. 잠시 후 다시 시도해주세요.',
+          isError: true,
+        );
       }
-      rethrow;
     }
   }
 
@@ -201,7 +213,9 @@ class RouletteDisplay extends StatelessWidget {
                     ? sw * 0.06
                     : (displayText.length > 15 ? sw * 0.065 : sw * 0.08),
                 fontWeight: FontWeight.bold,
-                color: isSpinning ? Theme.of(context).disabledColor : textColor,
+                color: isSpinning
+                    ? textColor.withValues(alpha: 0.65)
+                    : textColor,
               ),
               textAlign: TextAlign.center,
             ),

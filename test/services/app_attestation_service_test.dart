@@ -9,6 +9,7 @@ class FakeAppCheckPlatform extends FirebaseAppCheckPlatform {
   bool? autoRefreshEnabled;
   String? token = 'verified-token';
   Object? tokenError;
+  Duration? tokenDelay;
   AndroidAppCheckProvider? androidProvider;
   AppleAppCheckProvider? appleProvider;
 
@@ -39,6 +40,9 @@ class FakeAppCheckPlatform extends FirebaseAppCheckPlatform {
 
   @override
   Future<String?> getToken(bool forceRefresh) async {
+    if (tokenDelay != null) {
+      await Future<void>.delayed(tokenDelay!);
+    }
     if (tokenError case final error?) throw error;
     return token;
   }
@@ -79,6 +83,19 @@ void main() {
 
   test('플랫폼 토큰 오류는 호출자에게 노출하지 않고 null을 반환한다', () async {
     fakePlatform.tokenError = StateError('native token failure');
+    addTearDown(() => fakePlatform.tokenError = null);
+
+    expect(await AppAttestationService.getToken(), isNull);
+  });
+
+  test('플랫폼 토큰 조회가 응답하지 않으면 타임아웃 후 null을 반환한다', () async {
+    final originalTimeout = AppAttestationService.tokenTimeout;
+    AppAttestationService.tokenTimeout = const Duration(milliseconds: 30);
+    fakePlatform.tokenDelay = const Duration(milliseconds: 200);
+    addTearDown(() {
+      AppAttestationService.tokenTimeout = originalTimeout;
+      fakePlatform.tokenDelay = null;
+    });
 
     expect(await AppAttestationService.getToken(), isNull);
   });

@@ -38,6 +38,8 @@ class _SettingsSheetState extends State<SettingsSheet> {
   bool _isLoading = true;
   bool _isBusy = false;
   String _cacheSize = '계산 중...';
+  String? _statusMessage;
+  bool _isStatusError = false;
 
   @override
   void initState() {
@@ -90,16 +92,31 @@ class _SettingsSheetState extends State<SettingsSheet> {
 
     final granted = await _notificationService.requestPermissions();
     if (!granted && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('알림 권한이 필요합니다. 설정에서 알림을 허용해주세요.'),
-          behavior: SnackBarBehavior.floating,
-          action: SnackBarAction(
-            label: '설정',
-            onPressed: () {
-              openAppSettings();
-            },
+      await showCupertinoDialog<void>(
+        context: context,
+        builder: (dialogContext) => CupertinoAlertDialog(
+          title: const Text(
+            '알림 권한 필요',
+            style: TextStyle(fontFamily: 'SCDream'),
           ),
+          content: const Text(
+            '알림 권한이 필요합니다. 설정에서 알림을 허용해주세요.',
+            style: TextStyle(fontFamily: 'SCDream'),
+          ),
+          actions: [
+            CupertinoDialogAction(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('취소', style: TextStyle(fontFamily: 'SCDream')),
+            ),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                openAppSettings();
+              },
+              child: const Text('설정', style: TextStyle(fontFamily: 'SCDream')),
+            ),
+          ],
         ),
       );
     }
@@ -112,7 +129,10 @@ class _SettingsSheetState extends State<SettingsSheet> {
     required String label,
   }) async {
     if (_isBusy) return;
-    setState(() => _isBusy = true);
+    setState(() {
+      _isBusy = true;
+      _statusMessage = null;
+    });
     try {
       if (value) {
         final hasPermission = await _ensurePermission();
@@ -128,12 +148,10 @@ class _SettingsSheetState extends State<SettingsSheet> {
       LoggerService.e('$label 알림 설정 변경 실패', e, stack);
       await _loadNotificationStates();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('알림 설정 변경에 실패했습니다. 잠시 후 다시 시도해주세요.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        setState(() {
+          _statusMessage = '알림 설정 변경에 실패했습니다. 잠시 후 다시 시도해주세요.';
+          _isStatusError = true;
+        });
       }
     } finally {
       if (mounted) {
@@ -183,16 +201,17 @@ class _SettingsSheetState extends State<SettingsSheet> {
       );
 
       if (confirmed == true && mounted) {
-        setState(() => _isLoading = true);
+        setState(() {
+          _isLoading = true;
+          _statusMessage = null;
+        });
         await _cacheService.clearAllCache();
         await _loadSettings(); // 다시 캐시 용량 산정 (0MB 확인용)
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('캐시를 모두 지웠습니다.'),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
+          setState(() {
+            _statusMessage = '캐시를 모두 지웠습니다.';
+            _isStatusError = false;
+          });
         }
       }
     } catch (e, stack) {
@@ -308,6 +327,35 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 cacheSize: _cacheSize,
                 onClearPressed: _confirmAndClearCache,
               ),
+              if (_statusMessage != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _isStatusError
+                          ? Theme.of(context).colorScheme.errorContainer
+                          : Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      _statusMessage!,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontFamily: 'SCDream',
+                        color: _isStatusError
+                            ? Theme.of(context).colorScheme.onErrorContainer
+                            : Theme.of(context).colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
             ],
 
             const SizedBox(height: 20),

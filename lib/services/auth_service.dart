@@ -130,12 +130,14 @@ class AuthService {
             _debugLog('Access token refreshed successfully');
             return newToken;
           }
-        } on AuthException catch (e) {
-          _debugLog('Token refresh auth error: ${e.message}');
+        } on AuthException {
+          rethrow;
         } on TimeoutException {
           _debugLog('Token refresh timeout');
+          throw AuthException('서버 응답이 지연되고 있습니다.');
         } on SocketException {
           _debugLog('Token refresh network error');
+          throw AuthException('네트워크 연결을 확인해주세요.');
         } catch (e, stack) {
           LoggerService.e('Token refresh unexpected error', e, stack);
         }
@@ -257,10 +259,20 @@ class AuthService {
       await _cacheAccessToken(accessToken, expiresIn, generation);
 
       return accessToken;
-    } else {
-      // 리프레시 실패시 토큰만 클리어 (deviceId 및 진행 중인 토큰 요청 보존)
-      await _clearTokens(clearInFlightRequest: false, bumpGeneration: false);
+    } else if (response.statusCode == 400 ||
+        response.statusCode == 401 ||
+        response.statusCode == 403) {
+      // 리프레시 토큰이 거부된 경우에만 현재 세션 토큰을 정리하고 재발급으로 전환
+      await _clearTokens(
+        clearInFlightRequest: false,
+        bumpGeneration: false,
+        expectedGeneration: generation,
+      );
       return null;
+    } else {
+      // 429 / 5xx 일시 오류는 유효한 리프레시 토큰을 삭제하지 않고 상위로 전파
+      _debugLog('Token refresh transient failure: ${response.statusCode}');
+      throw AuthException('인증 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.');
     }
   }
 
@@ -345,7 +357,11 @@ class AuthService {
   static Future<void> _clearTokens({
     bool clearInFlightRequest = true,
     bool bumpGeneration = true,
+    int? expectedGeneration,
   }) async {
+    if (expectedGeneration != null && expectedGeneration != _authGeneration) {
+      return;
+    }
     if (bumpGeneration) {
       _authGeneration++;
     }
@@ -357,6 +373,9 @@ class AuthService {
     }
 
     await _runStorageSerialized(() async {
+      if (expectedGeneration != null && expectedGeneration != _authGeneration) {
+        return;
+      }
       await Future.wait([
         _secureStorage.delete(key: _tokenKey),
         _secureStorage.delete(key: _refreshTokenKey),

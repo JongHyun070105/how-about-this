@@ -242,6 +242,42 @@ void main() {
       expect(prefs.getString('remote_config_cache'), isNull);
     });
 
+    test(
+      '서버가 빈 Firebase 키를 포함한 200 응답을 반환하면 24시간 캐시에 저장하지 않고 기존 캐시로 폴백한다',
+      () async {
+        final expiredTime =
+            DateTime.now().millisecondsSinceEpoch -
+            const Duration(hours: 30).inMilliseconds;
+        SharedPreferences.setMockInitialValues({
+          'remote_config_cache': jsonEncode(mockServerResponse),
+          'remote_config_cache_time': expiredTime,
+        });
+
+        ConfigService.mockClient = MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'adMob': mockServerResponse['adMob'],
+              'firebase': {'apiKeyAndroid': '', 'apiKeyIos': ''},
+            }),
+            200,
+          );
+        });
+
+        final config = await ConfigService.getAdMobConfig();
+        expect(
+          config['firebase']['apiKeyAndroid'],
+          equals('android_firebase_key'),
+        );
+
+        final prefs = await SharedPreferences.getInstance();
+        final persisted = jsonDecode(prefs.getString('remote_config_cache')!);
+        expect(
+          persisted['firebase']['apiKeyAndroid'],
+          equals('android_firebase_key'),
+        );
+      },
+    );
+
     test('손상된 로컬 캐시는 무시하고 서버 실패 시 기본 설정으로 안전하게 폴백한다', () async {
       final initialTime = DateTime.now().millisecondsSinceEpoch;
       SharedPreferences.setMockInitialValues({

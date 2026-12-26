@@ -477,6 +477,80 @@ void main() {
           'Bearer fresh_access_token',
         ]);
       });
+
+      test('PNG/WebP 시그니처에 맞는 mime_type을 전송하고 4MB 초과 파일은 사전 거부한다', () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'api_proxy_mime_test_',
+        );
+        addTearDown(() async {
+          ApiProxyService.clearImageCache();
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+
+        final seenMimeTypes = <String>[];
+        final client = http_testing.MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final parts =
+              body['requestBody']['contents'][0]['parts'] as List<dynamic>;
+          final inlineData = parts[1]['inline_data'] as Map<String, dynamic>;
+          seenMimeTypes.add(inlineData['mime_type'] as String);
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'candidates': [
+                  {
+                    'content': {
+                      'parts': [
+                        {'text': '김치찌개'},
+                      ],
+                    },
+                  },
+                ],
+              }),
+            ),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        });
+        final service = ApiProxyService(
+          client,
+          'https://test-proxy.example.com',
+          tokenProvider: () async => 'token',
+        );
+
+        final pngFile = File('${tempDir.path}/sample.png')
+          ..writeAsBytesSync([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        final webpFile = File('${tempDir.path}/sample.webp')
+          ..writeAsBytesSync([
+            0x52,
+            0x49,
+            0x46,
+            0x46,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x57,
+            0x45,
+            0x42,
+            0x50,
+          ]);
+        final oversizedFile = File('${tempDir.path}/huge.jpg');
+        final raf = await oversizedFile.open(mode: FileMode.write);
+        await raf.truncate(4 * 1024 * 1024 + 1);
+        await raf.close();
+
+        expect(await service.analyzeFoodImage(pngFile), '김치찌개');
+        expect(await service.analyzeFoodImage(webpFile), '김치찌개');
+        expect(seenMimeTypes, ['image/png', 'image/webp']);
+
+        await expectLater(
+          service.analyzeFoodImage(oversizedFile),
+          throwsA(isA<ImageValidationException>()),
+        );
+      });
     });
   });
 }

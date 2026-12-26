@@ -517,5 +517,112 @@ void main() {
       );
       expect(refreshCalls, equals(1));
     });
+
+    test(
+      '리프레시 503/429 일시 오류 시 리프레시 토큰을 보존하고 /api/auth/token으로 폴백하지 않는다',
+      () async {
+        await fakeStorage.write(key: 'refresh_token', value: 'keep_me_refresh');
+        AuthService.setMockToken(
+          accessToken: 'expired',
+          refreshToken: 'keep_me_refresh',
+          expiry: DateTime.now().subtract(const Duration(minutes: 5)),
+        );
+
+        var tokenCalls = 0;
+        AuthService.mockClient = MockClient((request) async {
+          if (request.url.path.endsWith('/api/auth/refresh')) {
+            return http.Response('Service Unavailable', 503);
+          }
+          tokenCalls++;
+          return http.Response('Unexpected', 500);
+        });
+
+        await expectLater(
+          AuthService.getValidAccessToken(),
+          throwsA(isA<AuthException>()),
+        );
+        expect(tokenCalls, 0);
+        expect(
+          await fakeStorage.read(key: 'refresh_token'),
+          equals('keep_me_refresh'),
+        );
+      },
+    );
+
+    test(
+      '리프레시 TimeoutException 시 2차 /api/auth/token 요청 없이 즉시 AuthException을 던진다',
+      () async {
+        AuthService.setMockToken(
+          accessToken: 'expired',
+          refreshToken: 'valid_refresh',
+          expiry: DateTime.now().subtract(const Duration(minutes: 5)),
+        );
+
+        var tokenCalls = 0;
+        AuthService.mockClient = MockClient((request) async {
+          if (request.url.path.endsWith('/api/auth/refresh')) {
+            throw TimeoutException('refresh timed out');
+          }
+          tokenCalls++;
+          return http.Response('Unexpected', 500);
+        });
+
+        await expectLater(
+          AuthService.getValidAccessToken(),
+          throwsA(isA<AuthException>()),
+        );
+        expect(tokenCalls, 0);
+      },
+    );
+
+    test('이전 세션의 리프레시 401 실패가 로그아웃 후 새 세션 토큰을 지우지 않는다', () async {
+      AuthService.setMockToken(
+        accessToken: 'old_expired',
+        refreshToken: 'old_refresh',
+        expiry: DateTime.now().subtract(const Duration(minutes: 5)),
+      );
+
+      final staleRefreshCompleter = Completer<http.Response>();
+      AuthService.mockClient = MockClient((request) {
+        if (request.url.path.endsWith('/api/auth/refresh')) {
+          return staleRefreshCompleter.future;
+        }
+        return Future.value(
+          http.Response(
+            jsonEncode({
+              'accessToken': 'new_session_access',
+              'refreshToken': 'new_session_refresh',
+              'expiresIn': 3600,
+            }),
+            200,
+          ),
+        );
+      });
+
+      final staleFuture = AuthService.getValidAccessToken();
+      await Future<void>.delayed(Duration.zero);
+
+      // 이전 리프레시 대기 중 로그아웃 후 새 세션 로그인 완료
+      await AuthService.logout();
+      final freshToken = await AuthService.getValidAccessToken();
+      expect(freshToken, equals('new_session_access'));
+
+      // 뒤늦게 이전 세션 리프레시가 401로 실패해도 새 세션 토큰을 지우면 안 됨
+      staleRefreshCompleter.complete(http.Response('Unauthorized', 401));
+      await expectLater(staleFuture, throwsA(isA<AuthException>()));
+
+      expect(
+        await fakeStorage.read(key: 'access_token'),
+        equals('new_session_access'),
+      );
+      expect(
+        await fakeStorage.read(key: 'refresh_token'),
+        equals('new_session_refresh'),
+      );
+      expect(
+        await AuthService.getValidAccessToken(),
+        equals('new_session_access'),
+      );
+    });
   });
 }

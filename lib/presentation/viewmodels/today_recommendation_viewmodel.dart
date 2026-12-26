@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:review_ai/presentation/providers/app_providers.dart';
@@ -21,7 +22,7 @@ class TodayRecommendationViewModel extends StateNotifier<bool> {
   Future<void> handleCategoryTap(
     BuildContext context,
     FoodCategory category,
-    Function(
+    FutureOr<void> Function(
       BuildContext, {
       required String category,
       required List<FoodRecommendation> foods,
@@ -74,14 +75,15 @@ class TodayRecommendationViewModel extends StateNotifier<bool> {
           return;
         }
 
-        showDialogFn(
+        await showDialogFn(
           context,
           category: category.name,
           foods: foods,
           color: category.color,
         );
 
-        // 음식 추천 로드에 성공했을 때 인앱 리뷰 요청 로직 트리거
+        if (!context.mounted || !mounted) return;
+        // 추천 다이얼로그가 닫힌 뒤 인앱 리뷰 요청 로직 트리거
         await _ref.read(appReviewServiceProvider).onRecommendationReceived();
       } else {
         _showInfoDialog(context, '추천을 불러오지 못했습니다.');

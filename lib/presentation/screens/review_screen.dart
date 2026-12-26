@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:review_ai/config/app_constants.dart';
+import 'package:review_ai/core/exceptions.dart';
 import 'package:review_ai/data/models/food_recommendation.dart';
 import 'package:review_ai/presentation/providers/review_provider.dart';
 import 'package:review_ai/presentation/screens/history_screen.dart';
 import 'package:review_ai/presentation/screens/review_selection_screen.dart';
+import 'package:review_ai/utils/error_handler.dart';
 import 'package:review_ai/utils/responsive.dart';
 import 'package:review_ai/presentation/viewmodels/review_viewmodel.dart';
 import 'package:review_ai/presentation/widgets/review/image_upload_section.dart';
@@ -75,7 +77,10 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     setState(() => _isGeneratingFoodName = true);
 
     try {
-      final labels = await _imageLabelingService.getLabels(imageFile);
+      final labels = await _imageLabelingService.getLabels(
+        imageFile,
+        rethrowErrors: true,
+      );
       if (!mounted) return;
       // 요청 중 이미지가 변경되거나 삭제되었으면 이전 라벨을 무시
       if (ref.read(reviewProvider).image != imageFile) return;
@@ -97,11 +102,16 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final message = e is ImageValidationException
+            ? e.message
+            : e is NetworkException
+            ? '네트워크 연결을 확인해주세요.'
+            : e is GeminiApiException
+            ? '서버 연결에 문제가 발생했습니다. 잠시 후 다시 시도해주세요.'
+            : ErrorHandler.sanitizeMessage(e);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              'AI 음식명 생성 실패: ${e.toString().contains('서버') ? '서버 오류' : '네트워크 오류'}',
-            ),
+            content: Text('AI 음식명 생성 실패: $message'),
             duration: const Duration(seconds: 2),
           ),
         );

@@ -15,31 +15,33 @@ class CustomErrorWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final onSurface = Theme.of(context).colorScheme.onSurface;
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
               icon ?? Icons.error_outline,
               size: 64,
-              color: Colors.grey[400],
+              color: onSurface.withValues(alpha: 0.45),
             ),
             const SizedBox(height: 16),
             Text(
               '오류가 발생했습니다',
               style: Theme.of(
                 context,
-              ).textTheme.headlineSmall?.copyWith(color: Colors.grey[700]),
+              ).textTheme.headlineSmall?.copyWith(color: onSurface),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
               message,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: Colors.grey[600]),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: onSurface.withValues(alpha: 0.72),
+              ),
               textAlign: TextAlign.center,
             ),
             if (onRetry != null) ...[
@@ -49,7 +51,7 @@ class CustomErrorWidget extends StatelessWidget {
                 icon: const Icon(Icons.refresh),
                 label: const Text('다시 시도'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blue[500],
+                  backgroundColor: Colors.blue[700],
                   foregroundColor: Colors.white,
                 ),
               ),
