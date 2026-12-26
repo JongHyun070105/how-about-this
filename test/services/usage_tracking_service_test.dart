@@ -1,4 +1,9 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:review_ai/services/auth_service.dart';
+import 'package:review_ai/services/server_time_service.dart';
 import 'package:mockito/mockito.dart';
 import 'package:review_ai/services/usage_tracking_service.dart';
 import 'package:review_ai/services/persistent_storage_service.dart';
@@ -270,5 +275,62 @@ void main() {
         equals('2026-07-10'),
       );
     });
+
+    test(
+      '서버 시간 조회 실패(폴백 로컬 시계) 시 이미 소진된 일일 쿼터를 초기화하거나 미래 시각을 저장하지 않는다',
+      () async {
+        final today = DateTime.utc(2026, 7, 10);
+        mockStorage.store['usage_data.json:review_count'] = 10;
+        mockStorage.store['usage_data.json:total_recommendation_count'] = 20;
+        mockStorage.store['usage_data.json:last_reset_date'] = '2026-07-10';
+        mockStorage.store['usage_data.json:last_access_timestamp'] =
+            today.millisecondsSinceEpoch;
+
+        UsageTrackingService.mockGetCurrentDate = null;
+        AuthService.setMockToken(
+          accessToken: 'tok',
+          expiry: DateTime.now().add(const Duration(hours: 1)),
+        );
+        ServerTimeService.clearCache();
+        // 사용자가 비행기 모드에서 로컬 시계를 다음 날로 변경한 상황 시뮬레이션
+        ServerTimeService.setClockForTesting(
+          () => DateTime.utc(2026, 7, 11, 12, 0),
+        );
+        ServerTimeService.setClientForTesting(
+          MockClient((_) async => http.Response('offline', 503)),
+        );
+        addTearDown(() {
+          ServerTimeService.clearCache();
+          ServerTimeService.setClientForTesting(null);
+          ServerTimeService.setClockForTesting(null);
+        });
+
+        expect(await trackingService.getReviewCount(), equals(10));
+        expect(await trackingService.hasReachedReviewLimit(), isTrue);
+        expect(
+          mockStorage.store['usage_data.json:last_reset_date'],
+          equals('2026-07-10'),
+        );
+        expect(
+          mockStorage.store['usage_data.json:last_access_timestamp'],
+          equals(today.millisecondsSinceEpoch),
+        );
+
+        // 이후 서버 시간이 복구되어 실제 다음 날을 반환하면 정상 초기화
+        ServerTimeService.clearCache();
+        ServerTimeService.setClientForTesting(
+          MockClient(
+            (_) async => http.Response(
+              json.encode({
+                'serverTime': '2026-07-11T00:00:00.000Z',
+                'timestamp': DateTime.utc(2026, 7, 11).millisecondsSinceEpoch,
+              }),
+              200,
+            ),
+          ),
+        );
+        expect(await trackingService.getReviewCount(), equals(0));
+      },
+    );
   });
 }

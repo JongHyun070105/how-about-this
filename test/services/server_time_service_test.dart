@@ -422,5 +422,34 @@ void main() {
       expect(await ServerTimeService.detectTimeManipulation(), isFalse);
       expect(callCount, 2);
     });
+
+    test('기기 절전으로 벽시계가 5분 이상 점프하면 캐시를 만료하고 서버 시간을 다시 조회한다', () async {
+      var localTime = DateTime.utc(2026, 12, 25, 14, 58);
+      ServerTimeService.setClockForTesting(() => localTime);
+
+      var apiCallCount = 0;
+      ServerTimeService.setClientForTesting(
+        MockClient((request) async {
+          apiCallCount++;
+          return http.Response(
+            json.encode({
+              'serverTime': localTime.toIso8601String(),
+              'timestamp': localTime.millisecondsSinceEpoch,
+            }),
+            200,
+          );
+        }),
+      );
+
+      final first = await ServerTimeService.getCurrentDateResult();
+      expect(first.isFallback, isFalse);
+      expect(apiCallCount, 1);
+
+      // 기기가 9시간 절전(Stopwatch 정지 시뮬레이션: 벽시계만 +9시간 이동)
+      localTime = localTime.add(const Duration(hours: 9));
+      final second = await ServerTimeService.getCurrentDateResult();
+      expect(second.isFallback, isFalse);
+      expect(apiCallCount, 2);
+    });
   });
 }

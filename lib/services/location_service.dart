@@ -166,7 +166,10 @@ class LocationService {
       return false;
     }
 
-    return _locationCacheAge!.elapsed < _locationCacheTimeout;
+    final wallDelta = DateTime.now().difference(_cachedLocation!.timestamp);
+    return _locationCacheAge!.elapsed < _locationCacheTimeout &&
+        !wallDelta.isNegative &&
+        wallDelta < _locationCacheTimeout;
   }
 
   /// 위치 캐시를 초기화합니다.

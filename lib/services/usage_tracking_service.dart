@@ -95,14 +95,17 @@ class UsageTrackingService {
       await _ensureCached();
 
       // 서버 시간 가져오기
-      final serverDate = mockGetCurrentDate != null
-          ? await mockGetCurrentDate!()
-          : await ServerTimeService.getCurrentDate();
+      final ({DateTime date, bool isFallback}) dateResult =
+          mockGetCurrentDate != null
+          ? (date: await mockGetCurrentDate!(), isFallback: false)
+          : await ServerTimeService.getCurrentDateResult();
+      final serverDate = dateResult.date;
+      final isFallback = dateResult.isFallback;
       final serverDateStr = serverDate.toIso8601String().substring(0, 10);
       final serverTimestamp = serverDate.millisecondsSinceEpoch;
 
-      // 세션 캐시로 동일 날짜 내 중복 서버 시간 조회 방지
-      if (_lastCheckedDate == serverDateStr) {
+      // 신뢰할 수 있는 서버 시간인 경우에만 세션 캐시 단축 경로 사용
+      if (!isFallback && _lastCheckedDate == serverDateStr) {
         return;
       }
 
@@ -124,11 +127,12 @@ class UsageTrackingService {
           lastResetDateStr.isNotEmpty &&
           serverDateStr.compareTo(lastResetDateStr) <= 0) {
         // 같은 날이거나 과거 날짜이면 초기화하지 않음, 캐시 업데이트 후 리턴
-        if (serverDateStr == lastResetDateStr) {
+        if (!isFallback && serverDateStr == lastResetDateStr) {
           _lastCheckedDate = serverDateStr;
         }
-        if (lastAccessTimestamp == null ||
-            serverTimestamp > lastAccessTimestamp) {
+        if (!isFallback &&
+            (lastAccessTimestamp == null ||
+                serverTimestamp > lastAccessTimestamp)) {
           _cachedLastAccessTimestamp = serverTimestamp;
           await _storageService.setValue(
             _usageDataFile,
@@ -139,20 +143,40 @@ class UsageTrackingService {
         return;
       }
 
+      // 오프라인/폴백 로컬 시계로는 이미 한도에 도달한 사용량을 임의로 초기화하거나
+      // 기존 last_access_timestamp를 미래 시각으로 오염시키지 않음
+      final isQuotaExhausted =
+          (_cachedReviewCount ?? 0) >= _maxReviewsPerDay ||
+          (_cachedTotalRecommendationCount ?? 0) >=
+              _maxTotalRecommendationsPerDay;
+      if (isFallback &&
+          lastResetDateStr != null &&
+          lastResetDateStr.isNotEmpty &&
+          isQuotaExhausted) {
+        LoggerService.w(
+          'Skipping exhausted daily quota reset while using fallback local clock',
+        );
+        return;
+      }
+
       // 새 날이거나 첫 실행이면 모든 카운트 초기화 (단일 일괄 쓰기)
       _cachedReviewCount = 0;
       _cachedTotalRecommendationCount = 0;
       _cachedLastResetDate = serverDateStr;
-      _cachedLastAccessTimestamp = serverTimestamp;
-
-      await _storageService.setValues(_usageDataFile, {
+      final updates = <String, dynamic>{
         _reviewCountKey: 0,
         _totalRecommendationCountKey: 0,
         _lastResetDateKey: serverDateStr,
-        _lastAccessTimestampKey: serverTimestamp,
-      });
+      };
+      if (!isFallback || (lastAccessTimestamp ?? 0) == 0) {
+        _cachedLastAccessTimestamp = serverTimestamp;
+        updates[_lastAccessTimestampKey] = serverTimestamp;
+      }
+      if (!isFallback) {
+        _lastCheckedDate = serverDateStr;
+      }
 
-      _lastCheckedDate = serverDateStr;
+      await _storageService.setValues(_usageDataFile, updates);
 
       LoggerService.d(
         'Usage counts reset for new day: ${serverDate.toIso8601String()}',
@@ -183,24 +207,33 @@ class UsageTrackingService {
       if (lastResetDateStr != null &&
           lastResetDateStr.isNotEmpty &&
           nowDateStr.compareTo(lastResetDateStr) <= 0) {
-        if (nowDateStr == lastResetDateStr) {
-          _lastCheckedDate = nowDateStr;
-        }
+        return;
+      }
+
+      final isQuotaExhausted =
+          (_cachedReviewCount ?? 0) >= _maxReviewsPerDay ||
+          (_cachedTotalRecommendationCount ?? 0) >=
+              _maxTotalRecommendationsPerDay;
+      if (lastResetDateStr != null &&
+          lastResetDateStr.isNotEmpty &&
+          isQuotaExhausted) {
         return;
       }
 
       _cachedReviewCount = 0;
       _cachedTotalRecommendationCount = 0;
       _cachedLastResetDate = nowDateStr;
-      _cachedLastAccessTimestamp = nowTimestamp;
-
-      await _storageService.setValues(_usageDataFile, {
+      final updates = <String, dynamic>{
         _reviewCountKey: 0,
         _totalRecommendationCountKey: 0,
         _lastResetDateKey: nowDateStr,
-        _lastAccessTimestampKey: nowTimestamp,
-      });
-      _lastCheckedDate = nowDateStr;
+      };
+      if ((lastAccessTimestamp ?? 0) == 0) {
+        _cachedLastAccessTimestamp = nowTimestamp;
+        updates[_lastAccessTimestampKey] = nowTimestamp;
+      }
+
+      await _storageService.setValues(_usageDataFile, updates);
     }
   }
 

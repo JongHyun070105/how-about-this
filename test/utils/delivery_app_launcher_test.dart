@@ -378,8 +378,50 @@ void main() {
 
       expect(attemptedUris.length, 2);
       expect(attemptedUris[0], startsWith('kakaomap://route?'));
-      expect(attemptedUris[1], startsWith('https://map.kakao.com/link/to/'));
+      expect(attemptedUris[1], startsWith('https://map.kakao.com/link/from/'));
+      expect(attemptedUris[1], contains('/to/'));
       expect(find.text('카카오맵을 실행할 수 없습니다.'), findsOneWidget);
+    });
+
+    testWidgets('카카오맵 앱 스킴 실행 중 예외가 발생해도 HTTPS 웹 길찾기로 폴백한다', (
+      WidgetTester tester,
+    ) async {
+      final attemptedUris = <String>[];
+      DeliveryAppLauncher.mockCanLaunchUrl = (uri) async => true;
+      DeliveryAppLauncher.mockUrlLauncher = (uri, mode) async {
+        attemptedUris.add(uri.toString());
+        if (uri.scheme == 'kakaomap') {
+          throw Exception('ACTIVITY_NOT_FOUND');
+        }
+        return true;
+      };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => DeliveryAppLauncher.launch(
+                  context,
+                  mockRestaurant,
+                  currentLat: 37.5,
+                  currentLng: 127.0,
+                  showDeliveryAppDialog: () async => 'kakao_map',
+                ),
+                child: const Text('실행'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byType(ElevatedButton));
+      await tester.pumpAndSettle();
+
+      expect(attemptedUris.length, 2);
+      expect(attemptedUris[0], startsWith('kakaomap://route?'));
+      expect(attemptedUris[1], startsWith('https://map.kakao.com/link/from/'));
+      expect(find.text('카카오맵을 실행할 수 없습니다.'), findsNothing);
     });
   });
 }

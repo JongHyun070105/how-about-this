@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:review_ai/core/exceptions.dart';
@@ -13,8 +14,11 @@ import 'package:review_ai/core/utils/logger_service.dart';
 
 /// Cloudflare Workers API 프록시 서버를 통한 Gemini API 호출 서비스
 class ApiProxyService {
-  // 이미지 파일 캐시 (파일 경로 -> {base64, size, modified})
-  static final Map<String, ({String base64, int size, DateTime modified})>
+  // 이미지 파일 캐시 (파일 경로 -> {base64, mimeType, size, modified})
+  static final Map<
+    String,
+    ({String base64, String mimeType, int size, DateTime modified})
+  >
   _imageMemoryCache = {};
 
   // 캐시 상태 초기화 기능 (테스트 및 벤치마크용)
@@ -303,9 +307,42 @@ class ApiProxyService {
     );
   }
 
-  static Future<String> _getOrCacheImageBase64(File file) async {
+  static String _detectImageMimeType(Uint8List bytes) {
+    if (bytes.length >= 8 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47 &&
+        bytes[4] == 0x0D &&
+        bytes[5] == 0x0A &&
+        bytes[6] == 0x1A &&
+        bytes[7] == 0x0A) {
+      return 'image/png';
+    }
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return 'image/webp';
+    }
+    return 'image/jpeg';
+  }
+
+  static Future<({String base64, String mimeType})> _getOrCacheImageBase64(
+    File file,
+  ) async {
+    const int maxImageBytes = 4 * 1024 * 1024;
     final path = file.path;
     final stat = await file.stat();
+    if (stat.size > maxImageBytes) {
+      throw ImageValidationException('이미지 크기가 너무 큽니다 (최대 4MB).');
+    }
+
     final cached = _imageMemoryCache.remove(path);
     if (cached != null &&
         cached.size == stat.size &&
@@ -314,15 +351,23 @@ class ApiProxyService {
       LoggerService.d(
         'Serving base64 image encoding from memory cache for path: $path',
       );
-      return cached.base64;
+      return (base64: cached.base64, mimeType: cached.mimeType);
     }
 
     final bytes = await file.readAsBytes();
-    if (bytes.length > 4 * 1024 * 1024) {
+    if (bytes.length > maxImageBytes) {
       throw ImageValidationException('이미지 크기가 너무 큽니다 (최대 4MB).');
     }
-    final base64 = base64Encode(bytes);
-    final result = (base64: base64, size: stat.size, modified: stat.modified);
+    final mimeType = _detectImageMimeType(bytes);
+    final base64 = bytes.length >= 64 * 1024
+        ? await Isolate.run(() => base64Encode(bytes))
+        : base64Encode(bytes);
+    final result = (
+      base64: base64,
+      mimeType: mimeType,
+      size: stat.size,
+      modified: stat.modified,
+    );
 
     // 캐시 용량 초과 시 가장 오래된 항목 제거 (메모리 누수 방지)
     const int maxCacheEntries = 3;
@@ -330,7 +375,7 @@ class ApiProxyService {
       _imageMemoryCache.remove(_imageMemoryCache.keys.first);
     }
     _imageMemoryCache[path] = result;
-    return base64;
+    return (base64: base64, mimeType: mimeType);
   }
 
   /// 이미지 파트 구성
@@ -343,9 +388,9 @@ class ApiProxyService {
     ];
 
     if (foodImage != null) {
-      final base64Data = await _getOrCacheImageBase64(foodImage);
+      final encoded = await _getOrCacheImageBase64(foodImage);
       parts.add({
-        'inline_data': {'mime_type': 'image/jpeg', 'data': base64Data},
+        'inline_data': {'mime_type': encoded.mimeType, 'data': encoded.base64},
       });
     }
     return parts;

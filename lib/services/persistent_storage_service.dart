@@ -54,7 +54,10 @@ class PersistentStorageService {
   }
 
   /// 파일에서 데이터를 읽어 Map 형태로 반환
-  Future<Map<String, dynamic>> _readData(String fileName) async {
+  Future<Map<String, dynamic>> _readData(
+    String fileName, {
+    bool throwOnError = false,
+  }) async {
     if (cacheEnabled && _memoryCache.containsKey(fileName)) {
       return _memoryCache[fileName]!;
     }
@@ -75,6 +78,11 @@ class PersistentStorageService {
       }
       final decoded = json.decode(contents);
       if (decoded is! Map<String, dynamic>) {
+        if (throwOnError) {
+          throw FormatException(
+            'Persistent file is not a JSON object: $fileName',
+          );
+        }
         if (cacheEnabled) {
           _memoryCache[fileName] = {};
         }
@@ -87,6 +95,7 @@ class PersistentStorageService {
     } catch (e, stack) {
       // 일시적 I/O 오류로 메모리 캐시를 빈 맵으로 오염시키지 않음
       LoggerService.e('Failed to read persistent file: $fileName', e, stack);
+      if (throwOnError) rethrow;
       return {};
     }
   }
@@ -132,7 +141,9 @@ class PersistentStorageService {
   /// 특정 키와 값을 파일에 저장하기
   Future<void> setValue<T>(String fileName, String key, T value) {
     return _runSerialized(fileName, () async {
-      final data = Map<String, dynamic>.from(await _readData(fileName));
+      final data = Map<String, dynamic>.from(
+        await _readData(fileName, throwOnError: true),
+      );
       data[key] = value;
       await _writeData(fileName, data);
     });
@@ -142,7 +153,9 @@ class PersistentStorageService {
   Future<void> setValues(String fileName, Map<String, dynamic> updates) {
     if (updates.isEmpty) return Future<void>.value();
     return _runSerialized(fileName, () async {
-      final data = Map<String, dynamic>.from(await _readData(fileName));
+      final data = Map<String, dynamic>.from(
+        await _readData(fileName, throwOnError: true),
+      );
       data.addAll(updates);
       await _writeData(fileName, data);
     });
@@ -151,7 +164,9 @@ class PersistentStorageService {
   /// 파일에서 특정 키를 삭제하기
   Future<void> removeValue(String fileName, String key) {
     return _runSerialized(fileName, () async {
-      final data = Map<String, dynamic>.from(await _readData(fileName));
+      final data = Map<String, dynamic>.from(
+        await _readData(fileName, throwOnError: true),
+      );
       if (data.containsKey(key)) {
         data.remove(key);
         await _writeData(fileName, data);

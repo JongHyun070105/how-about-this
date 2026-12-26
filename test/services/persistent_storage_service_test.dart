@@ -110,5 +110,31 @@ void main() {
       await file.writeAsString('[1, 2, 3]');
       expect(await storage.getValue<int>(fileName, 'saved'), isNull);
     });
+
+    test(
+      '기존 파일 읽기/디코딩 실패 시 setValue/setValues/removeValue는 파일을 덮어쓰지 않고 중단한다',
+      () async {
+        PersistentStorageService.cacheEnabled = true;
+        const fileName = 'unreadable_guard.json';
+        final file = File('${tempDir.path}/$fileName');
+        await file.writeAsString('{corrupted');
+
+        await expectLater(
+          storage.setValue(fileName, 'single_key', 1),
+          throwsA(isA<FormatException>()),
+        );
+        await expectLater(
+          storage.setValues(fileName, {'single_key': 1}),
+          throwsA(isA<FormatException>()),
+        );
+        await expectLater(
+          storage.removeValue(fileName, 'single_key'),
+          throwsA(isA<FormatException>()),
+        );
+
+        // 원본 파일 내용이 단일 키로 덮어씌워지지 않고 보존되어야 함
+        expect(await file.readAsString(), '{corrupted');
+      },
+    );
   });
 }
