@@ -1,9 +1,14 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:review_ai/config/theme.dart';
+import 'package:review_ai/data/models/food_recommendation.dart';
+import 'package:review_ai/presentation/widgets/history/dialogs/recommendation_dialog_widgets.dart';
 import 'package:review_ai/presentation/widgets/notification_settings_sheet.dart';
 import 'package:review_ai/services/cache_service.dart';
 import 'package:review_ai/services/notification_service.dart';
+import 'package:review_ai/services/persistent_storage_service.dart';
+import 'package:review_ai/services/user_preference_service.dart';
 
 class _FakeCacheService implements CacheService {
   int calculateCalls = 0;
@@ -142,4 +147,88 @@ void main() {
     expect(notifications.lunchEnabled, isFalse);
     expect(find.textContaining('알림 설정 변경에 실패했습니다'), findsOneWidget);
   });
+
+  testWidgets('다크모드 NotificationTile 스위치는 ON 상태에서 대비되는 thumbColor를 사용한다', (
+    tester,
+  ) async {
+    final cache = _FakeCacheService();
+    final notifications = _FakeNotificationService()..lunchEnabled = true;
+    final darkTheme = AppTheme.dark();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: darkTheme,
+        home: Scaffold(
+          body: SettingsSheet(
+            notificationService: notifications,
+            cacheService: cache,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final switches = tester
+        .widgetList<CupertinoSwitch>(find.byType(CupertinoSwitch))
+        .toList();
+    expect(switches[0].activeTrackColor, darkTheme.colorScheme.primary);
+    expect(switches[0].thumbColor, darkTheme.colorScheme.onPrimary);
+    expect(switches[0].thumbColor, isNot(switches[0].activeTrackColor));
+    expect(switches[1].thumbColor, Colors.white);
+  });
+
+  testWidgets('RecommendationDialogButtons는 저장 실패 시 미처리 예외 대신 오류 다이얼로그를 표시한다', (
+    tester,
+  ) async {
+    UserPreferenceService.setStorageServiceForTesting(_FailingStorageService());
+    UserPreferenceService.clearCache();
+    addTearDown(UserPreferenceService.clearCache);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: const Scaffold(
+          body: Column(
+            children: [
+              RouletteDisplay(
+                color: Color(0xFFFFF9C4),
+                displayText: '김치찌개',
+                isSpinning: true,
+                scaleAnimation: AlwaysStoppedAnimation(1.0),
+              ),
+              RecommendationDialogButtons(
+                recommended: FoodRecommendation(name: '김치찌개'),
+                category: '한식',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final rouletteText = tester.widget<Text>(find.text('김치찌개'));
+    expect(rouletteText.style?.color, isNot(AppTheme.dark().disabledColor));
+
+    await tester.tap(find.text('다른 걸로'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('오류'), findsOneWidget);
+    expect(find.textContaining('선택을 저장하지 못했습니다'), findsOneWidget);
+  });
+}
+
+class _FailingStorageService extends PersistentStorageService {
+  @override
+  Future<T?> getValue<T>(String fileName, String key) async => null;
+
+  @override
+  Future<void> setValue<T>(String fileName, String key, T value) async {
+    throw Exception('disk full');
+  }
+
+  @override
+  Future<void> setValues(String fileName, Map<String, dynamic> updates) async {
+    throw Exception('disk full');
+  }
 }
