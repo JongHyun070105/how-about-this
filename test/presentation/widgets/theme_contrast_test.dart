@@ -6,15 +6,24 @@ import 'package:review_ai/config/theme.dart';
 import 'package:review_ai/data/models/food_category.dart';
 import 'package:review_ai/data/models/location_models.dart';
 import 'package:review_ai/presentation/providers/review_provider.dart';
+import 'package:review_ai/presentation/screens/history_screen.dart';
 import 'package:review_ai/presentation/screens/security_block_screen.dart';
 import 'package:review_ai/presentation/widgets/category_card.dart';
+import 'package:review_ai/presentation/widgets/common/animated_loading_indicator.dart';
 import 'package:review_ai/presentation/widgets/common/error_widget.dart';
+import 'package:review_ai/presentation/widgets/common/primary_action_button.dart';
+import 'package:review_ai/presentation/widgets/delivery_app_option_list.dart';
+import 'package:review_ai/presentation/widgets/history/dialogs/recommendation_dialog_widgets.dart';
 import 'package:review_ai/presentation/widgets/history/dialogs/user_stats_pages/category_page.dart';
 import 'package:review_ai/presentation/widgets/history/dialogs/user_stats_pages/stats_page.dart';
+import 'package:review_ai/presentation/widgets/history/filter_options_sheet.dart';
+import 'package:review_ai/presentation/widgets/history/food_insight_card_components.dart';
 import 'package:review_ai/presentation/widgets/history/history_card.dart';
 import 'package:review_ai/presentation/widgets/restaurant_search/restaurant_list_widget.dart';
 import 'package:review_ai/presentation/widgets/restaurant_search/restaurant_state_widgets.dart';
 import 'package:review_ai/presentation/widgets/review/image_upload_section.dart';
+import 'package:review_ai/presentation/widgets/review/review_form_widgets.dart';
+import 'package:review_ai/presentation/widgets/review/review_generate_button.dart';
 import 'package:review_ai/presentation/widgets/review_selection/review_card_widget.dart';
 import 'package:review_ai/presentation/widgets/review_selection/review_selection_widgets.dart';
 import 'package:review_ai/utils/responsive.dart';
@@ -303,6 +312,217 @@ void main() {
         expect(headerText.style?.color, const Color(0xFF93C5FD));
         final errorTitle = tester.widget<Text>(find.text('오류가 발생했습니다'));
         expect(errorTitle.style?.color, darkTheme.colorScheme.onSurface);
+      },
+    );
+
+    testWidgets(
+      'CategoryPageWidget scales pie chart within landscape container bounds',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: Scaffold(
+              body: SizedBox(
+                width: 800,
+                height: 220,
+                child: CategoryPageWidget(
+                  stats: const {
+                    'categoryStats': {'한식': 3, '일식': 1},
+                  },
+                  categoryColorMap: {
+                    '한식': Colors.amber.shade100,
+                    '일식': Colors.blue.shade100,
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final pieChart = tester.widget<PieChart>(find.byType(PieChart));
+        final maxSectionRadius = pieChart.data.sections
+            .map((s) => s.radius)
+            .reduce((a, b) => a > b ? a : b);
+        final totalDiameter =
+            2 * (pieChart.data.centerSpaceRadius + maxSectionRadius);
+        expect(totalDiameter, lessThanOrEqualTo(160));
+      },
+    );
+
+    testWidgets(
+      'DeliveryAppOptionList scrolls inside AlertDialog without landscape overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(844, 360);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        String? selectedApp;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: AlertDialog(
+                title: const Text('배달 앱 선택'),
+                content: DeliveryAppOptionList(
+                  onSelect: (app) => selectedApp = app,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text('배민'));
+        expect(selectedApp, 'baemin');
+      },
+    );
+
+    testWidgets(
+      'AnimatedLoadingIndicator handles shrinking messages and uses >= 0.6 scrim alpha',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: AnimatedLoadingIndicator(
+              messages: ['첫 번째', '두 번째', '세 번째'],
+              interval: Duration(milliseconds: 100),
+            ),
+          ),
+        );
+
+        // Advance index to 2
+        await tester.pump(const Duration(milliseconds: 220));
+        expect(find.text('세 번째'), findsOneWidget);
+
+        // Shrink messages list to 1 item -> must not throw RangeError
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: AnimatedLoadingIndicator(
+              messages: ['단일 메시지'],
+              interval: Duration(milliseconds: 100),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.text('단일 메시지'), findsOneWidget);
+
+        final barrier = tester.widget<ModalBarrier>(
+          find.descendant(
+            of: find.byType(AnimatedLoadingIndicator),
+            matching: find.byType(ModalBarrier),
+          ),
+        );
+        expect(barrier.color?.a, greaterThanOrEqualTo(0.6));
+      },
+    );
+
+    testWidgets(
+      'RouletteDisplay, RecommendationReason, PrimaryActionButton, FoodNameInputField, InsightMessage, and FilterOptionsSheet keep high contrast and large-text safety',
+      (tester) async {
+        final darkTheme = AppTheme.dark();
+        final controller = TextEditingController(text: '김치찌개');
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: darkTheme,
+              home: MediaQuery(
+                data: const MediaQueryData(
+                  size: Size(360, 640),
+                  textScaler: TextScaler.linear(1.8),
+                ),
+                child: Scaffold(
+                  body: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        RouletteDisplay(
+                          color: Colors.amber.shade100,
+                          displayText: '비빔밥',
+                          isSpinning: false,
+                          scaleAnimation: const AlwaysStoppedAnimation(1.0),
+                        ),
+                        RouletteDisplay(
+                          color: Colors.indigo.shade900,
+                          displayText: '야식',
+                          isSpinning: false,
+                          scaleAnimation: const AlwaysStoppedAnimation(1.0),
+                        ),
+                        const RecommendationReason(
+                          reason: '비 오는 날 따뜻하게 즐기기 좋은 국물 요리를 추천해드려요.',
+                        ),
+                        ReviewGenerateButton(
+                          isValid: true,
+                          isLoading: true,
+                          onPressed: () {},
+                        ),
+                        PrimaryActionButton(text: '리뷰 생성하기', onPressed: () {}),
+                        FoodNameInputField(
+                          controller: controller,
+                          isGenerating: false,
+                          onAiTap: () {},
+                        ),
+                        FoodNameInputField(
+                          controller: controller,
+                          isGenerating: true,
+                          onAiTap: () {},
+                        ),
+                        const InsightMessage(
+                          message: 'AI 분석 중...',
+                          isLoading: true,
+                        ),
+                        const SizedBox(
+                          height: 420,
+                          child: FilterOptionsSheet(
+                            currentSortOption: HistorySortOption.latest,
+                            currentRatingFilter: 1,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+
+        // RouletteDisplay luminance-aware contrast
+        expect(
+          tester.widget<Text>(find.text('비빔밥')).style?.color,
+          Colors.black87,
+        );
+        expect(tester.widget<Text>(find.text('야식')).style?.color, Colors.white);
+
+        // FoodNameInputField interactive selection enabled & loading indicator shown
+        final fields = tester
+            .widgetList<TextField>(find.byType(TextField))
+            .toList();
+        expect(fields.first.enableInteractiveSelection, isTrue);
+        expect(
+          find.descendant(
+            of: find.byType(FoodNameInputField),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        // FilterOptionsSheet dark-mode selected 1-star chip uses dark amber on white
+        final selectedStarIcon = tester.widget<Icon>(
+          find
+              .descendant(
+                of: find.byType(FilterOptionsSheet),
+                matching: find.byIcon(Icons.star),
+              )
+              .first,
+        );
+        expect(selectedStarIcon.color, const Color(0xFFB45309));
       },
     );
   });

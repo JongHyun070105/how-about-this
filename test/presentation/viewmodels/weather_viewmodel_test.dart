@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:review_ai/data/models/location_models.dart';
@@ -52,15 +54,22 @@ class FakeLocationService implements LocationService {
 class FakeWeatherService implements WeatherService {
   WeatherCondition mockCondition = WeatherCondition.clear;
   bool shouldThrow = false;
+  int clearCacheCount = 0;
+  Future<WeatherCondition> Function(double lat, double lng)? onGetWeather;
 
   @override
   Future<WeatherCondition> getCurrentWeather(double lat, double lng) async {
+    if (onGetWeather != null) {
+      return onGetWeather!(lat, lng);
+    }
     if (shouldThrow) throw Exception('Weather API failed');
     return mockCondition;
   }
 
   @override
-  void clearCache() {}
+  void clearCache() {
+    clearCacheCount++;
+  }
 
   @override
   void dispose() {}
@@ -155,4 +164,49 @@ void main() {
     expect(state, isA<AsyncData>());
     expect(state.value, isNull);
   });
+
+  test(
+    'refreshWeather clears cache and ignores stale out-of-order responses',
+    () async {
+      fakeLocationService.mockLocation = UserLocation(
+        latitude: 37.5,
+        longitude: 127.0,
+        timestamp: DateTime.now(),
+        accuracy: 1.0,
+      );
+
+      final container = createContainer();
+      addTearDown(container.dispose);
+      await container.read(weatherViewModelProvider.future);
+
+      final firstRefresh = Completer<WeatherCondition>();
+      final secondRefresh = Completer<WeatherCondition>();
+      var callCount = 0;
+      fakeWeatherService.onGetWeather = (_, _) {
+        callCount++;
+        return callCount == 1 ? firstRefresh.future : secondRefresh.future;
+      };
+
+      final notifier = container.read(weatherViewModelProvider.notifier);
+      final refresh1 = notifier.refreshWeather();
+      final refresh2 = notifier.refreshWeather();
+
+      expect(fakeWeatherService.clearCacheCount, 2);
+
+      // 두 번째 요청이 먼저 완료된 뒤 첫 번째(구) 요청이 뒤늦게 완료되어도 최신 상태를 유지해야 함
+      secondRefresh.complete(WeatherCondition.rain);
+      await refresh2;
+      expect(
+        container.read(weatherViewModelProvider).value?.condition,
+        WeatherCondition.rain,
+      );
+
+      firstRefresh.complete(WeatherCondition.snow);
+      await refresh1;
+      expect(
+        container.read(weatherViewModelProvider).value?.condition,
+        WeatherCondition.rain,
+      );
+    },
+  );
 }

@@ -8,8 +8,11 @@ class _InMemoryStorageService extends PersistentStorageService {
   final Map<String, dynamic> store = {};
 
   @override
-  Future<T?> getValue<T>(String fileName, String key) async =>
-      store['$fileName:$key'] as T?;
+  Future<T?> getValue<T>(
+    String fileName,
+    String key, {
+    bool throwOnError = false,
+  }) async => store['$fileName:$key'] as T?;
 
   @override
   Future<void> setValue<T>(String fileName, String key, T value) async {

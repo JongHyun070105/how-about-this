@@ -12,15 +12,28 @@ class _DelayedStorageService extends PersistentStorageService {
   final Completer<void> loadGate = Completer<void>();
   List<dynamic>? storedHistory;
   bool clearCalled = false;
+  bool failGets = false;
+  int setCallCount = 0;
 
   @override
-  Future<T?> getValue<T>(String fileName, String key) async {
+  Future<T?> getValue<T>(
+    String fileName,
+    String key, {
+    bool throwOnError = false,
+  }) async {
     await loadGate.future;
+    if (failGets) {
+      if (throwOnError) {
+        throw const FileSystemException('Transient read failure');
+      }
+      return null;
+    }
     return storedHistory as T?;
   }
 
   @override
   Future<void> setValue<T>(String fileName, String key, T value) async {
+    setCallCount++;
     storedHistory = value as List<dynamic>;
   }
 
@@ -235,5 +248,34 @@ void main() {
       expect(syncedCounts, [0, 1, 0, 0]);
       notifier.dispose();
     });
+
+    test(
+      '초기 로드 실패 후 addReview/deleteReview 호출 시 기존 디스크 데이터를 덮어쓰지 않고 복구 후 반영한다',
+      () async {
+        final existingTime = DateTime(2026, 12, 20, 12, 0);
+        final storage = _DelayedStorageService()
+          ..storedHistory = [_entry('김치찌개', createdAt: existingTime).toJson()]
+          ..failGets = true;
+        storage.loadGate.complete();
+
+        final notifier = ReviewHistoryNotifier(storageService: storage);
+        await notifier.initialized;
+        expect(notifier.state, isEmpty);
+
+        // 여전히 읽기가 실패하는 동안 addReview / deleteReview는 디스크를 덮어쓰지 않아야 함
+        await notifier.addReview(_entry('비빔밥'));
+        await notifier.deleteReview(existingTime);
+        expect(storage.setCallCount, 0);
+        expect(storage.storedHistory?.length, 1);
+
+        // 읽기 복구 후 addReview 호출 시 기존 히스토리를 먼저 복원하고 새 항목을 추가해야 함
+        storage.failGets = false;
+        await notifier.addReview(_entry('비빔밥'));
+        expect(storage.setCallCount, 1);
+        expect(notifier.state.map((e) => e.foodName).toList(), ['김치찌개', '비빔밥']);
+        expect(storage.storedHistory?.length, 2);
+        notifier.dispose();
+      },
+    );
   });
 }

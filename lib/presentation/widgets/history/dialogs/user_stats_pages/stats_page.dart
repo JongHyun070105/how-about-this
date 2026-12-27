@@ -166,7 +166,9 @@ class StatsPageWidget extends StatelessWidget {
           label: '리뷰 작성 사용량',
           used: usedReviews,
           max: maxReviews,
-          color: Theme.of(context).disabledColor,
+          color: Theme.of(
+            context,
+          ).colorScheme.onSurface.withValues(alpha: 0.68),
           style: usageTextStyle,
         ),
         const SizedBox(height: 8),
@@ -193,7 +195,9 @@ class StatsPageWidget extends StatelessWidget {
               style: TextStyle(
                 fontFamily: 'Do Hyeon',
                 fontSize: 10,
-                color: Theme.of(context).disabledColor,
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.68),
               ),
             ),
             Text(
@@ -201,7 +205,9 @@ class StatsPageWidget extends StatelessWidget {
               style: TextStyle(
                 fontFamily: 'Do Hyeon',
                 fontSize: 10,
-                color: Theme.of(context).disabledColor,
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.68),
               ),
             ),
           ],
@@ -240,7 +246,9 @@ class StatsPageWidget extends StatelessWidget {
               Text(
                 '$used / $max',
                 style: style.copyWith(
-                  color: Theme.of(context).disabledColor,
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.68),
                   fontSize: 10,
                 ),
               ),

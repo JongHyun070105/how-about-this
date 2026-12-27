@@ -137,6 +137,14 @@ class _FilterOptionsSheetState extends State<FilterOptionsSheet> {
                       ...List.generate(5, (index) {
                         final rating = index + 1;
                         final isSelected = _selectedRatingFilter == rating;
+                        final starColor =
+                            isSelected &&
+                                ThemeData.estimateBrightnessForColor(
+                                      theme.colorScheme.primary,
+                                    ) ==
+                                    Brightness.light
+                            ? const Color(0xFFB45309)
+                            : Colors.amber;
                         return ChoiceChip(
                           label: Semantics(
                             label: '$rating점 필터',
@@ -145,9 +153,9 @@ class _FilterOptionsSheetState extends State<FilterOptionsSheet> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: List.generate(
                                   rating,
-                                  (starIndex) => const Icon(
+                                  (starIndex) => Icon(
                                     Icons.star,
-                                    color: Colors.amber,
+                                    color: starColor,
                                     size: 16,
                                   ),
                                 ),
