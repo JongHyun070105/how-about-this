@@ -16,27 +16,16 @@ class ReviewGenerateButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12.0),
-        gradient: isValid
-            ? LinearGradient(
-                colors: [Colors.blue[600]!, Colors.blue[700]!],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              )
-            : null,
-        color: isValid ? null : Theme.of(context).disabledColor,
-      ),
-      child: Semantics(
-        label: '입력한 정보를 바탕으로 AI 리뷰 생성하기',
-        button: true,
-        child: PrimaryActionButton(
-          text: '리뷰 생성하기',
-          isEnabled: isValid && !isLoading,
-          onPressed: onPressed,
-          isLoading: false,
-        ),
+    final isActionEnabled = isValid && !isLoading;
+    return Semantics(
+      label: '입력한 정보를 바탕으로 AI 리뷰 생성하기',
+      button: true,
+      enabled: isActionEnabled,
+      child: PrimaryActionButton(
+        text: '리뷰 생성하기',
+        isEnabled: isActionEnabled,
+        onPressed: onPressed,
+        isLoading: isLoading,
       ),
     );
   }

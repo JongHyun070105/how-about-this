@@ -43,7 +43,6 @@ class FoodNameInputField extends ConsumerWidget {
         maxLength: AppConstants.maxFoodNameLength,
         autocorrect: false,
         enableSuggestions: false,
-        enableInteractiveSelection: false,
         enabled: !isGenerating,
         onChanged: (text) {
           ref.read(reviewProvider.notifier).setFoodName(text);
@@ -60,10 +59,24 @@ class FoodNameInputField extends ConsumerWidget {
           hintStyle: TextStyle(
             fontFamily: 'SCDream',
             fontSize: responsive.inputFontSize() * 0.9,
-            color: isGenerating ? Colors.grey[500] : Colors.grey[400],
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.6),
           ),
           suffixIcon: isGenerating
-              ? null
+              ? Padding(
+                  padding: const EdgeInsets.all(14.0),
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.7),
+                    ),
+                  ),
+                )
               : IconButton(
                   onPressed: onAiTap,
                   tooltip: 'AI로 음식명 생성',
@@ -76,19 +89,15 @@ class FoodNameInputField extends ConsumerWidget {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [Colors.grey[800]!, Colors.black],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
+                        color: Theme.of(context).colorScheme.primary,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.auto_awesome,
-                            color: Colors.white,
+                            color: Theme.of(context).colorScheme.onPrimary,
                             size: 18,
                           ),
                           const SizedBox(width: 4),
@@ -97,7 +106,7 @@ class FoodNameInputField extends ConsumerWidget {
                             style: TextStyle(
                               fontFamily: 'SCDream',
                               fontSize: responsive.inputFontSize() * 0.8,
-                              color: Colors.white,
+                              color: Theme.of(context).colorScheme.onPrimary,
                               fontWeight: FontWeight.bold,
                             ),
                           ),

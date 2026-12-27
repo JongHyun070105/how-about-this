@@ -176,14 +176,18 @@ class RouletteDisplay extends StatelessWidget {
   Widget build(BuildContext context) {
     final sw = MediaQuery.of(context).size.width;
     final sh = MediaQuery.of(context).size.height;
-    final textColor = HSLColor.fromColor(color).withLightness(0.25).toColor();
+    final secondaryColor = Color.lerp(color, Colors.white, 0.35)!;
+    final textColor =
+        ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+        ? Colors.white
+        : Colors.black87;
 
     return Container(
       width: double.infinity,
       height: sh * 0.1875,
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [color, color.withAlpha((255 * 0.5).round())],
+          colors: [color, secondaryColor],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -214,7 +218,7 @@ class RouletteDisplay extends StatelessWidget {
                     : (displayText.length > 15 ? sw * 0.065 : sw * 0.08),
                 fontWeight: FontWeight.bold,
                 color: isSpinning
-                    ? textColor.withValues(alpha: 0.65)
+                    ? textColor.withValues(alpha: 0.8)
                     : textColor,
               ),
               textAlign: TextAlign.center,
@@ -236,11 +240,11 @@ class RecommendationReason extends StatelessWidget {
   Widget build(BuildContext context) {
     final sw = MediaQuery.of(context).size.width;
 
-    return SizedBox(
-      height: sw * 0.15,
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: (sw * 0.15).clamp(48.0, 80.0)),
       child: Center(
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: sw * 0.02),
+          padding: EdgeInsets.symmetric(horizontal: sw * 0.02, vertical: 4),
           child: Text(
             reason,
             textAlign: TextAlign.center,
@@ -248,7 +252,7 @@ class RecommendationReason extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: 'Do Hyeon',
-              fontSize: sw * 0.04,
+              fontSize: (sw * 0.04).clamp(13.0, 20.0),
               color: Theme.of(context).textTheme.bodyMedium?.color,
             ),
           ),

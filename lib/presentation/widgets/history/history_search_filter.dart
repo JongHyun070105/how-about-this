@@ -43,7 +43,9 @@ class HistorySearchBar extends StatelessWidget {
                   hintText: '음식 이름으로 검색',
                   prefixIcon: const Icon(Icons.search),
                   hintStyle: TextStyle(
-                    color: Colors.grey[400],
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.6),
                     fontFamily: 'Do Hyeon',
                     fontSize: (screenWidth * 0.035).clamp(12.0, 16.0),
                   ),

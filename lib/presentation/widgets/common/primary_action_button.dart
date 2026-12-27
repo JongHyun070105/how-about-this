@@ -31,11 +31,10 @@ class PrimaryActionButton extends StatelessWidget {
 
     final bool isButtonEnabled = isEnabled && !isLoading && onPressed != null;
 
-    return Container(
-      width: double.infinity,
-      height: buttonHeight,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(isTablet ? 12.0 : 8.0),
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: double.infinity,
+        minHeight: buttonHeight,
       ),
       child: ElevatedButton(
         onPressed: isButtonEnabled ? onPressed : null,
@@ -49,13 +48,20 @@ class PrimaryActionButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(isTablet ? 12.0 : 8.0),
           ),
           padding: EdgeInsets.symmetric(
+            horizontal: 16.0,
             vertical: (screenHeight * 0.015).clamp(8.0, 16.0),
           ),
         ),
         child: isLoading
-            ? CircularProgressIndicator(
-                color: Theme.of(context).colorScheme.onPrimary,
-                strokeWidth: 3.0,
+            ? SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.7),
+                  strokeWidth: 2.5,
+                ),
               )
             : Text(
                 text,

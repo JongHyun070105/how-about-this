@@ -92,7 +92,9 @@ class InsightMessage extends StatelessWidget {
                 height: 14,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Theme.of(context).disabledColor,
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.68),
                 ),
               ),
             ),
@@ -106,7 +108,9 @@ class InsightMessage extends StatelessWidget {
                 fontSize: 13,
                 height: 1.4,
                 color: isLoading
-                    ? Theme.of(context).disabledColor
+                    ? Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.68)
                     : Theme.of(context).textTheme.bodyLarge?.color,
               ),
             ),
