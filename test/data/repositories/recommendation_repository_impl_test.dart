@@ -82,6 +82,30 @@ void main() {
       ).called(1);
     });
 
+    test('최근 먹은 음식만 제외하고 남은 캐시 추천을 재사용한다', () async {
+      const recentlyEaten = model.FoodRecommendation(
+        name: '비빔밥',
+        imageUrl: 'cached-url-1',
+      );
+      const remainingCached = model.FoodRecommendation(
+        name: '김치찌개',
+        imageUrl: 'cached-url-2',
+      );
+      when(
+        mockLocalDataSource.getCachedRecommendations(category),
+      ).thenAnswer((_) async => [recentlyEaten, remainingCached]);
+
+      final result = await repository.getRecommendations(
+        category: category,
+        recentFoods: ['  비빔밥  '],
+      );
+
+      expect(result.length, 1);
+      expect(result.single.name, '김치찌개');
+      verify(mockLocalDataSource.getCachedRecommendations(category)).called(1);
+      verifyZeroInteractions(mockRemoteDataSource);
+    });
+
     test(
       'getRecommendations fetches from remote and caches when no cache available',
       () async {

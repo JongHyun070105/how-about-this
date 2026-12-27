@@ -17,21 +17,22 @@ class RecommendationRepositoryImpl implements RecommendationRepository {
     required String category,
     required List<String> recentFoods,
   }) async {
-    // 1. 로컬 캐시 확인
+    // 1. 로컬 캐시 확인 (최근 먹은 음식은 제외하고 남은 캐시 재사용)
     final cached = await localDataSource.getCachedRecommendations(category);
     final recentFoodNames = recentFoods
         .map((food) => food.trim().toLowerCase())
+        .where((name) => name.isNotEmpty)
         .toSet();
-    final cacheIncludesRecentFood =
-        cached?.any(
-          (recommendation) => recentFoodNames.contains(
+    final filteredCached = cached
+        ?.where(
+          (recommendation) => !recentFoodNames.contains(
             recommendation.name.trim().toLowerCase(),
           ),
-        ) ??
-        false;
+        )
+        .toList();
 
-    if (cached != null && cached.isNotEmpty && !cacheIncludesRecentFood) {
-      return cached
+    if (filteredCached != null && filteredCached.isNotEmpty) {
+      return filteredCached
           .map(
             (m) =>
                 domain.FoodRecommendation(name: m.name, imageUrl: m.imageUrl),
