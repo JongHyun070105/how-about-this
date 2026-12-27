@@ -142,7 +142,8 @@ class _TodayRecommendationScreenState
             onStopLoadingRotation: _stopLoadingMessageRotation,
           ),
         ),
-        if (isLoading) _buildLoadingOverlay(responsive, textTheme),
+        if (isLoading && !_isDialogFlowActive)
+          _buildLoadingOverlay(responsive, textTheme),
       ],
     );
   }
@@ -153,7 +154,7 @@ class _TodayRecommendationScreenState
       children: [
         ModalBarrier(
           dismissible: false,
-          color: Colors.black.withValues(alpha: 0.3),
+          color: Colors.black.withValues(alpha: 0.6),
         ),
         Center(
           child: Column(
@@ -205,7 +206,12 @@ class _TodayRecommendationScreenState
     required Color color,
   }) async {
     if (_isDialogFlowActive) return;
-    _isDialogFlowActive = true;
+    _stopLoadingMessageRotation();
+    if (mounted) {
+      setState(() => _isDialogFlowActive = true);
+    } else {
+      _isDialogFlowActive = true;
+    }
     try {
       var keepOpening = true;
       while (keepOpening && mounted) {
@@ -276,7 +282,11 @@ class _TodayRecommendationScreenState
         );
       }
     } finally {
-      _isDialogFlowActive = false;
+      if (mounted) {
+        setState(() => _isDialogFlowActive = false);
+      } else {
+        _isDialogFlowActive = false;
+      }
     }
   }
 

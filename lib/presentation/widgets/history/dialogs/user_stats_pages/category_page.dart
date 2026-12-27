@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 
@@ -64,7 +66,9 @@ class CategoryPageWidget extends StatelessWidget {
         style: TextStyle(
           fontFamily: 'Do Hyeon',
           fontSize: 16,
-          color: Theme.of(context).disabledColor,
+          color: Theme.of(
+            context,
+          ).colorScheme.onSurface.withValues(alpha: 0.68),
         ),
       ),
     );
@@ -95,48 +99,65 @@ class CategoryPageWidget extends StatelessWidget {
     Size screenSize,
     List<Map<String, dynamic>> categoryList,
   ) {
-    return TweenAnimationBuilder<double>(
-      duration: const Duration(milliseconds: 1000),
-      tween: Tween<double>(begin: 0, end: 1),
-      curve: Curves.easeOutCubic,
-      builder: (context, animationValue, child) {
-        final animatedRadius =
-            screenSize.width * 0.22 * animationValue.clamp(0.05, 1.0);
-        return PieChart(
-          PieChartData(
-            sections: categoryList.map((cat) {
-              final percent = (cat['percent'] as num?)?.toDouble() ?? 0.0;
-              final color =
-                  categoryColorMap[cat['name']] ??
-                  Theme.of(context).disabledColor;
-              final shouldShowTitle = percent >= 8.0 && animationValue > 0.8;
-              final sliceTextColor =
-                  ThemeData.estimateBrightnessForColor(color) == Brightness.dark
-                  ? Colors.white
-                  : Colors.black87;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : screenSize.width;
+        final maxHeight = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : screenSize.height;
+        final chartSize = math.max(0.0, math.min(maxWidth, maxHeight));
+        final centerSpaceRadius = chartSize * 0.18;
 
-              return PieChartSectionData(
-                color: color,
-                value: percent > 0 ? percent : 0.01,
-                title: shouldShowTitle ? '${percent.toStringAsFixed(0)}%' : '',
-                radius: animatedRadius,
-                titleStyle: TextStyle(
-                  fontSize: shouldShowTitle ? (percent >= 15 ? 16 : 14) : 0,
-                  fontWeight: FontWeight.bold,
-                  color: sliceTextColor,
-                  fontFamily: 'Do Hyeon',
-                ),
-                titlePositionPercentageOffset: percent >= 15
-                    ? 0.6
-                    : (percent >= 8 ? 0.7 : 0.8),
-              );
-            }).toList(),
-            pieTouchData: PieTouchData(enabled: true),
-            borderData: FlBorderData(show: false),
-            sectionsSpace: 3,
-            centerSpaceRadius: screenSize.width * 0.12,
-            startDegreeOffset: 270,
-          ),
+        return TweenAnimationBuilder<double>(
+          duration: const Duration(milliseconds: 1000),
+          tween: Tween<double>(begin: 0, end: 1),
+          curve: Curves.easeOutCubic,
+          builder: (context, animationValue, child) {
+            final animatedRadius =
+                chartSize * 0.30 * animationValue.clamp(0.05, 1.0);
+            return PieChart(
+              PieChartData(
+                sections: categoryList.map((cat) {
+                  final percent = (cat['percent'] as num?)?.toDouble() ?? 0.0;
+                  final color =
+                      categoryColorMap[cat['name']] ??
+                      Theme.of(context).disabledColor;
+                  final shouldShowTitle =
+                      percent >= 8.0 && animationValue > 0.8;
+                  final sliceTextColor =
+                      ThemeData.estimateBrightnessForColor(color) ==
+                          Brightness.dark
+                      ? Colors.white
+                      : Colors.black87;
+
+                  return PieChartSectionData(
+                    color: color,
+                    value: percent > 0 ? percent : 0.01,
+                    title: shouldShowTitle
+                        ? '${percent.toStringAsFixed(0)}%'
+                        : '',
+                    radius: animatedRadius,
+                    titleStyle: TextStyle(
+                      fontSize: shouldShowTitle ? (percent >= 15 ? 16 : 14) : 0,
+                      fontWeight: FontWeight.bold,
+                      color: sliceTextColor,
+                      fontFamily: 'Do Hyeon',
+                    ),
+                    titlePositionPercentageOffset: percent >= 15
+                        ? 0.6
+                        : (percent >= 8 ? 0.7 : 0.8),
+                  );
+                }).toList(),
+                pieTouchData: PieTouchData(enabled: true),
+                borderData: FlBorderData(show: false),
+                sectionsSpace: 3,
+                centerSpaceRadius: centerSpaceRadius,
+                startDegreeOffset: 270,
+              ),
+            );
+          },
         );
       },
     );
@@ -224,7 +245,9 @@ class CategoryPageWidget extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: 'Do Hyeon',
                     fontSize: 10,
-                    color: Theme.of(context).disabledColor,
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.68),
                     fontWeight: FontWeight.bold,
                   ),
                 ),

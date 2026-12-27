@@ -23,9 +23,30 @@ class _AnimatedLoadingIndicatorState extends State<AnimatedLoadingIndicator> {
   @override
   void initState() {
     super.initState();
+    _syncTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant AnimatedLoadingIndicator oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.messages.isEmpty) {
+      _currentIndex = 0;
+    } else if (_currentIndex >= widget.messages.length) {
+      _currentIndex = 0;
+    }
+
+    if (oldWidget.interval != widget.interval ||
+        oldWidget.messages.isEmpty != widget.messages.isEmpty) {
+      _syncTimer();
+    }
+  }
+
+  void _syncTimer() {
+    _timer?.cancel();
+    _timer = null;
     if (widget.messages.isNotEmpty) {
       _timer = Timer.periodic(widget.interval, (timer) {
-        if (mounted) {
+        if (mounted && widget.messages.isNotEmpty) {
           setState(() {
             _currentIndex = (_currentIndex + 1) % widget.messages.length;
           });
@@ -42,12 +63,15 @@ class _AnimatedLoadingIndicatorState extends State<AnimatedLoadingIndicator> {
 
   @override
   Widget build(BuildContext context) {
+    final safeIndex = widget.messages.isEmpty
+        ? 0
+        : _currentIndex % widget.messages.length;
     return Stack(
       fit: StackFit.expand,
       children: [
         ModalBarrier(
           dismissible: false,
-          color: Colors.black.withAlpha(102), // 반투명 검정 오버레이 + 터치 차단
+          color: Colors.black.withValues(alpha: 0.6), // 고대비 반투명 오버레이 + 터치 차단
         ),
         Center(
           child: Column(
@@ -66,8 +90,8 @@ class _AnimatedLoadingIndicatorState extends State<AnimatedLoadingIndicator> {
                         return FadeTransition(opacity: animation, child: child);
                       },
                   child: Text(
-                    widget.messages[_currentIndex],
-                    key: ValueKey<int>(_currentIndex),
+                    widget.messages[safeIndex],
+                    key: ValueKey<int>(safeIndex),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 16,

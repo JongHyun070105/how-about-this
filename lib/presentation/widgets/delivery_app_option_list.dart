@@ -11,14 +11,16 @@ class DeliveryAppOptionList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildOption(context, 'baemin', '배민', '🍱'),
-        _buildOption(context, 'yogiyo', '요기요', '🍜'),
-        _buildOption(context, 'coupang_eats', '쿠팡이츠', '📦'),
-        _buildOption(context, 'kakao_map', '카카오맵', '🗺️'),
-      ],
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildOption(context, 'baemin', '배민', '🍱'),
+          _buildOption(context, 'yogiyo', '요기요', '🍜'),
+          _buildOption(context, 'coupang_eats', '쿠팡이츠', '📦'),
+          _buildOption(context, 'kakao_map', '카카오맵', '🗺️'),
+        ],
+      ),
     );
   }
 
