@@ -16,7 +16,11 @@ class MockPersistentStorageService extends PersistentStorageService {
   final Map<String, dynamic> store = {};
 
   @override
-  Future<T?> getValue<T>(String fileName, String key) async {
+  Future<T?> getValue<T>(
+    String fileName,
+    String key, {
+    bool throwOnError = false,
+  }) async {
     getCallCount++;
     if (failNextGet) {
       failNextGet = false;

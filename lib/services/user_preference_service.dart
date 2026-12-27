@@ -127,23 +127,21 @@ class UserPreferenceService {
       history.removeAt(0);
     }
 
-    // 메모리 캐시 즉시 업데이트
-    _cachedHistory = List<FoodSelection>.from(history);
-
     final updates = <String, dynamic>{
       _selectionHistoryKey: history.map((s) => s.toJson()).toList(),
     };
 
     final dislikedFoods = await _getDislikedFoodsUnlocked();
+    var dislikedUpdated = false;
     if (!liked) {
       if (!dislikedFoods.contains(foodName)) {
         dislikedFoods.add(foodName);
-        _cachedDislikedFoods = List<String>.from(dislikedFoods);
+        dislikedUpdated = true;
         updates[_dislikedFoodsKey] = dislikedFoods;
       }
     } else {
       if (dislikedFoods.remove(foodName)) {
-        _cachedDislikedFoods = List<String>.from(dislikedFoods);
+        dislikedUpdated = true;
         updates[_dislikedFoodsKey] = dislikedFoods;
       }
       final int count =
@@ -156,6 +154,12 @@ class UserPreferenceService {
     }
 
     await _storageService.setValues(_userPrefsFile, updates);
+
+    // 디스크 저장 성공 이후에만 메모리 캐시 갱신
+    _cachedHistory = List<FoodSelection>.from(history);
+    if (dislikedUpdated) {
+      _cachedDislikedFoods = List<String>.from(dislikedFoods);
+    }
   });
 
   // 음식 선택 기록 조회
@@ -220,14 +224,14 @@ class UserPreferenceService {
         final dislikedFoods = await _getDislikedFoodsUnlocked();
         if (!dislikedFoods.remove(foodName)) return;
 
-        // 메모리 캐시 즉시 업데이트
-        _cachedDislikedFoods = List<String>.from(dislikedFoods);
-
         await _storageService.setValue(
           _userPrefsFile,
           _dislikedFoodsKey,
           dislikedFoods,
         );
+
+        // 디스크 저장 성공 이후에만 메모리 캐시 갱신
+        _cachedDislikedFoods = List<String>.from(dislikedFoods);
       });
 
   // 사용자 취향 분석
@@ -364,15 +368,16 @@ class UserPreferenceService {
     return trends;
   }
 
-  static Future<bool> shouldShowReviewPromptDialog() async {
-    final likeCount =
-        await _storageService.getValue<int>(
-          _userPrefsFile,
-          _reviewPromptLikeCountKey,
-        ) ??
-        0;
-    return likeCount > 0 && likeCount % 10 == 0;
-  }
+  static Future<bool> shouldShowReviewPromptDialog() =>
+      _runSerialized(() async {
+        final likeCount =
+            await _storageService.getValue<int>(
+              _userPrefsFile,
+              _reviewPromptLikeCountKey,
+            ) ??
+            0;
+        return likeCount > 0 && likeCount % 10 == 0;
+      });
 
   static Future<void> recordReviewPromptDialogShown() =>
       _runSerialized(() async {

@@ -145,6 +145,7 @@ class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
   static const String _historyFile = 'review_history.json';
   Future<void> _operationQueue = Future<void>.value();
   late final Future<void> _initialLoad;
+  bool _loadFailed = false;
 
   ReviewHistoryNotifier({
     PersistentStorageService? storageService,
@@ -174,19 +175,21 @@ class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
     return future;
   }
 
-  Future<void> loadHistory() => _enqueue(() async {
+  Future<bool> _loadHistoryUnlocked() async {
     try {
       LoggerService.d('📂 리뷰 히스토리 로드 시작');
       final historyJson = await _storageService.getValue<List<dynamic>>(
         _historyFile,
         'history',
+        throwOnError: true,
       );
-      if (!mounted) return;
+      if (!mounted) return false;
+      _loadFailed = false;
       if (historyJson == null) {
         LoggerService.d('📂 리뷰 히스토리 없음 (처음 실행 또는 삭제됨)');
         state = [];
         _syncHistorySideEffects(state);
-        return;
+        return true;
       }
 
       final List<ReviewHistoryEntry> entries = [];
@@ -202,17 +205,28 @@ class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
       LoggerService.i('📂 리뷰 히스토리 로드 완료: ${entries.length}개');
       state = entries;
       _syncHistorySideEffects(entries);
+      return true;
     } catch (e, st) {
+      _loadFailed = true;
       LoggerService.e('리뷰 히스토리 로드 오류 (데이터 보존): $e', e, st);
-      if (mounted) {
-        state = [];
-      }
+      return false;
     }
+  }
+
+  Future<void> loadHistory() => _enqueue(() async {
+    await _loadHistoryUnlocked();
   });
 
   Future<void> addReview(ReviewHistoryEntry newEntry) => _enqueue(() async {
     try {
       if (!mounted) return;
+      if (_loadFailed) {
+        final recovered = await _loadHistoryUnlocked();
+        if (!recovered || !mounted) {
+          LoggerService.w('리뷰 히스토리 복구 실패로 저장을 중단합니다 (기존 데이터 보존)');
+          return;
+        }
+      }
       final List<ReviewHistoryEntry> currentHistory = [...state];
 
       final bool isDuplicate = currentHistory.any((entry) {
@@ -250,6 +264,13 @@ class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
   Future<void> deleteReview(DateTime createdAt) => _enqueue(() async {
     try {
       if (!mounted) return;
+      if (_loadFailed) {
+        final recovered = await _loadHistoryUnlocked();
+        if (!recovered || !mounted) {
+          LoggerService.w('리뷰 히스토리 복구 실패로 삭제를 중단합니다 (기존 데이터 보존)');
+          return;
+        }
+      }
       final List<ReviewHistoryEntry> currentHistory = [...state];
       currentHistory.removeWhere((entry) => entry.createdAt == createdAt);
 
@@ -269,6 +290,7 @@ class ReviewHistoryNotifier extends StateNotifier<List<ReviewHistoryEntry>> {
   Future<void> clearHistory() => _enqueue(() async {
     try {
       await _storageService.clearFile(_historyFile);
+      _loadFailed = false;
       if (mounted) {
         state = [];
         _syncHistorySideEffects(state);

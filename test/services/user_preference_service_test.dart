@@ -5,10 +5,15 @@ import 'package:review_ai/services/persistent_storage_service.dart';
 class MockPersistentStorageService extends PersistentStorageService {
   int getCallCount = 0;
   int setCallCount = 0;
+  bool failNextSet = false;
   final Map<String, dynamic> store = {};
 
   @override
-  Future<T?> getValue<T>(String fileName, String key) async {
+  Future<T?> getValue<T>(
+    String fileName,
+    String key, {
+    bool throwOnError = false,
+  }) async {
     getCallCount++;
     return store['$fileName:$key'] as T?;
   }
@@ -16,12 +21,20 @@ class MockPersistentStorageService extends PersistentStorageService {
   @override
   Future<void> setValue<T>(String fileName, String key, T value) async {
     setCallCount++;
+    if (failNextSet) {
+      failNextSet = false;
+      throw StateError('Simulated setValue failure');
+    }
     store['$fileName:$key'] = value;
   }
 
   @override
   Future<void> setValues(String fileName, Map<String, dynamic> updates) async {
     setCallCount++;
+    if (failNextSet) {
+      failNextSet = false;
+      throw StateError('Simulated setValues failure');
+    }
     for (final entry in updates.entries) {
       store['$fileName:${entry.key}'] = entry.value;
     }
@@ -347,6 +360,38 @@ void main() {
       final analysis = await UserPreferenceService.analyzeUserPreferences();
       expect(analysis.dislikedFoods, contains('김치찌개'));
       expect(analysis.preferredFoods, isNot(contains('김치찌개')));
+    });
+
+    test('디스크 쓰기 실패 시 메모리 캐시(history/dislikedFoods)가 오염되지 않는다', () async {
+      await UserPreferenceService.recordFoodSelection(
+        foodName: '오이',
+        category: '한식',
+        liked: false,
+      );
+
+      mockStorage.failNextSet = true;
+      await expectLater(
+        UserPreferenceService.recordFoodSelection(
+          foodName: '가지',
+          category: '한식',
+          liked: false,
+        ),
+        throwsStateError,
+      );
+
+      // 실패한 기록과 싫어하는 음식 추가가 메모리 캐시에 남지 않아야 함
+      final history = await UserPreferenceService.getFoodSelectionHistory();
+      final disliked = await UserPreferenceService.getDislikedFoods();
+      expect(history.map((e) => e.foodName).toList(), ['오이']);
+      expect(disliked, ['오이']);
+
+      // removeFromDislikedFoods도 쓰기 실패 시 캐시 유지
+      mockStorage.failNextSet = true;
+      await expectLater(
+        UserPreferenceService.removeFromDislikedFoods('오이'),
+        throwsStateError,
+      );
+      expect(await UserPreferenceService.getDislikedFoods(), ['오이']);
     });
   });
 }

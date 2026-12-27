@@ -134,6 +134,12 @@ void main() {
 
         // 원본 파일 내용이 단일 키로 덮어씌워지지 않고 보존되어야 함
         expect(await file.readAsString(), '{corrupted');
+
+        // throwOnError: true로 getValue 호출 시 예외를 전파해야 함
+        await expectLater(
+          storage.getValue<int>(fileName, 'single_key', throwOnError: true),
+          throwsA(isA<FormatException>()),
+        );
       },
     );
   });

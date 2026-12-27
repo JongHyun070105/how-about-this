@@ -125,14 +125,21 @@ class PersistentStorageService {
   }
 
   /// 특정 키에 해당하는 값을 파일에서 가져오기
-  Future<T?> getValue<T>(String fileName, String key) async {
+  Future<T?> getValue<T>(
+    String fileName,
+    String key, {
+    bool throwOnError = false,
+  }) async {
     final Map<String, dynamic> data;
     if (cacheEnabled &&
         _memoryCache.containsKey(fileName) &&
         !_fileLocks.containsKey(fileName)) {
       data = _memoryCache[fileName]!;
     } else {
-      data = await _runSerialized(fileName, () => _readData(fileName));
+      data = await _runSerialized(
+        fileName,
+        () => _readData(fileName, throwOnError: throwOnError),
+      );
     }
     final value = data[key];
     return value is T ? value : null;

@@ -220,7 +220,11 @@ void main() {
 
 class _FailingStorageService extends PersistentStorageService {
   @override
-  Future<T?> getValue<T>(String fileName, String key) async => null;
+  Future<T?> getValue<T>(
+    String fileName,
+    String key, {
+    bool throwOnError = false,
+  }) async => null;
 
   @override
   Future<void> setValue<T>(String fileName, String key, T value) async {
