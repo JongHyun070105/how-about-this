@@ -19,6 +19,15 @@ class AppReviewService {
   // SharedPreferences 캐시
   SharedPreferences? _prefs;
 
+  // 동시 이벤트 처리 직렬화 큐 (카운트 유실 및 중복 리뷰 팝업 방지)
+  Future<void> _operationQueue = Future<void>.value();
+
+  Future<T> _runSerialized<T>(Future<T> Function() action) {
+    final future = _operationQueue.then((_) => action());
+    _operationQueue = future.then<void>((_) {}, onError: (_) {});
+    return future;
+  }
+
   Future<SharedPreferences> _getPrefs() async {
     _prefs ??= await SharedPreferences.getInstance();
     return _prefs!;
@@ -46,7 +55,7 @@ class AppReviewService {
     required String countKey,
     required int targetCount,
     required String reason,
-  }) async {
+  }) => _runSerialized(() async {
     try {
       final prefs = await _getPrefs();
       int currentCount = prefs.getInt(countKey) ?? 0;
@@ -62,7 +71,7 @@ class AppReviewService {
     } catch (e, stack) {
       LoggerService.e('AppReviewService: Error tracking $countKey', e, stack);
     }
-  }
+  });
 
   /// 리뷰 작성을 요청하기 위한 내부 로직 (쿨다운 체크 적용)
   Future<void> _requestReviewIfNeeded({required String reason}) async {
@@ -77,7 +86,10 @@ class AppReviewService {
       final difference = currentDate.difference(lastPromptDate).inDays;
       final coolDownDays = _remoteConfigService.reviewCooldownDays;
 
-      if (difference >= coolDownDays || lastPromptMillis == 0) {
+      // 시계가 뒤로 변경되어 미래 타임스탬프가 저장된 경우(difference < 0) 영구 잠금을 방지
+      if (lastPromptMillis == 0 ||
+          difference < 0 ||
+          difference >= coolDownDays) {
         if (await _inAppReview.isAvailable()) {
           LoggerService.i(
             'AppReviewService: Requesting In-App Review. Reason: $reason',

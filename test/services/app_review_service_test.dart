@@ -121,5 +121,37 @@ void main() {
 
       await expectLater(appReviewService.forceRequestReview(), completes);
     });
+
+    test('동시에 발생한 이벤트도 직렬화되어 카운트가 유실되지 않고 리뷰 요청이 1회만 실행된다', () async {
+      when(mockInAppReview.isAvailable()).thenAnswer((_) async => true);
+      when(mockInAppReview.requestReview()).thenAnswer((_) async {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+
+      await Future.wait([
+        appReviewService.onReviewGenerated(),
+        appReviewService.onReviewGenerated(),
+        appReviewService.onReviewGenerated(),
+      ]);
+
+      verify(mockInAppReview.requestReview()).called(1);
+    });
+
+    test('기기 시계가 뒤로 변경되어 미래 타임스탬프가 저장된 경우에도 쿨다운 영구 잠금이 발생하지 않는다', () async {
+      when(mockInAppReview.isAvailable()).thenAnswer((_) async => true);
+      when(mockInAppReview.requestReview()).thenAnswer((_) async => {});
+
+      final prefs = await SharedPreferences.getInstance();
+      final futureMillis = DateTime.now()
+          .add(const Duration(days: 30))
+          .millisecondsSinceEpoch;
+      await prefs.setInt('review_last_prompt_timestamp', futureMillis);
+
+      for (int i = 0; i < 3; i++) {
+        await appReviewService.onReviewGenerated();
+      }
+
+      verify(mockInAppReview.requestReview()).called(1);
+    });
   });
 }

@@ -30,14 +30,20 @@ WeatherService weatherService(Ref ref) {
 @riverpod
 class WeatherViewModel extends _$WeatherViewModel {
   bool _disposed = false;
+  int _requestGeneration = 0;
 
   @override
   FutureOr<WeatherInfo?> build() async {
     _disposed = false;
+    final generation = ++_requestGeneration;
     ref.onDispose(() => _disposed = true);
     final weatherService = ref.watch(weatherServiceProvider);
     final locationService = ref.watch(locationServiceProvider);
-    return _fetchWeather(weatherService, locationService);
+    final result = await _fetchWeather(weatherService, locationService);
+    if (generation != _requestGeneration && state.hasValue) {
+      return state.value;
+    }
+    return result;
   }
 
   Future<WeatherInfo?> _fetchWeather(
@@ -74,13 +80,15 @@ class WeatherViewModel extends _$WeatherViewModel {
 
   Future<void> refreshWeather() async {
     if (_disposed) return;
+    final generation = ++_requestGeneration;
     final weatherService = ref.read(weatherServiceProvider);
     final locationService = ref.read(locationServiceProvider);
+    weatherService.clearCache();
     state = const AsyncValue.loading();
     final nextState = await AsyncValue.guard(
       () => _fetchWeather(weatherService, locationService),
     );
-    if (_disposed) return;
+    if (_disposed || generation != _requestGeneration) return;
     state = nextState;
   }
 

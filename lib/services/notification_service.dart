@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:review_ai/core/utils/logger_service.dart';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -327,9 +328,22 @@ class NotificationService {
   /// 다음 알림 시간 계산
   tz.TZDateTime _nextInstanceOfTime(int hour, int minute) {
     _ensureTimeZoneInitialized();
-    final now = tz.TZDateTime.now(tz.local);
+    return computeNextInstanceOfTime(
+      hour,
+      minute,
+      now: tz.TZDateTime.now(tz.local),
+    );
+  }
+
+  /// 지정된 기준 시각 이후의 다음 알림 시각 계산 (테스트 가능)
+  @visibleForTesting
+  tz.TZDateTime computeNextInstanceOfTime(
+    int hour,
+    int minute, {
+    required tz.TZDateTime now,
+  }) {
     var scheduledDate = tz.TZDateTime(
-      tz.local,
+      now.location,
       now.year,
       now.month,
       now.day,
@@ -337,8 +351,8 @@ class NotificationService {
       minute,
     );
 
-    // 이미 지난 시간이면 다음 날로 설정
-    if (scheduledDate.isBefore(now)) {
+    // 이미 지났거나 현재 시각과 정확히 같은 경우 다음 날로 설정 (zonedSchedule은 반드시 미래 시각 요구)
+    if (!scheduledDate.isAfter(now)) {
       scheduledDate = scheduledDate.add(const Duration(days: 1));
     }
 
@@ -346,16 +360,16 @@ class NotificationService {
   }
 
   /// 점심 알림 활성화 상태
-  Future<bool> isLunchNotificationEnabled() async {
+  Future<bool> isLunchNotificationEnabled() => _runSerialized(() async {
     await _ensureCached();
     return _lunchEnabledCached!;
-  }
+  });
 
   /// 저녁 알림 활성화 상태
-  Future<bool> isDinnerNotificationEnabled() async {
+  Future<bool> isDinnerNotificationEnabled() => _runSerialized(() async {
     await _ensureCached();
     return _dinnerEnabledCached!;
-  }
+  });
 
   /// 모든 알림 취소
   Future<void> cancelAllNotifications() => _runSerialized(() async {

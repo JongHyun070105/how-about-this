@@ -259,5 +259,21 @@ void main() {
       expect(mockNotifications.scheduledNotifications, hasLength(1));
       expect(mockNotifications.scheduledNotifications.first['id'], 1001);
     });
+
+    test('현재 시각과 정확히 일치하는 알림 시각은 다음 날로 예약된다', () {
+      final location = tz.getLocation('Asia/Seoul');
+      final exactLunch = tz.TZDateTime(location, 2026, 12, 27, 12, 0, 0, 0);
+
+      final scheduled = notificationService.computeNextInstanceOfTime(
+        12,
+        0,
+        now: exactLunch,
+      );
+
+      expect(scheduled.isAfter(exactLunch), isTrue);
+      expect(scheduled.day, 28);
+      expect(scheduled.hour, 12);
+      expect(scheduled.minute, 0);
+    });
   });
 }
