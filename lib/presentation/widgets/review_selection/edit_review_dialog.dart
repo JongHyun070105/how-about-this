@@ -35,6 +35,7 @@ class _EditReviewDialogState extends ConsumerState<EditReviewDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: const Text(
         '리뷰 수정',
         style: TextStyle(fontFamily: 'Do Hyeon', fontWeight: FontWeight.bold),
@@ -43,7 +44,8 @@ class _EditReviewDialogState extends ConsumerState<EditReviewDialog> {
         padding: const EdgeInsets.only(top: 12.0),
         child: TextField(
           controller: _editController,
-          maxLines: null,
+          minLines: 3,
+          maxLines: 8,
           keyboardType: TextInputType.multiline,
           decoration: InputDecoration(
             hintText: '리뷰 내용을 수정해주세요',

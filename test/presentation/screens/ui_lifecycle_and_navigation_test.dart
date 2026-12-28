@@ -10,6 +10,7 @@ import 'package:review_ai/presentation/providers/review_provider.dart';
 import 'package:review_ai/presentation/screens/onboarding_screen.dart';
 import 'package:review_ai/presentation/screens/restaurant_search_screen.dart';
 import 'package:review_ai/presentation/screens/review_selection_screen.dart';
+import 'package:review_ai/presentation/widgets/review_selection/edit_review_dialog.dart';
 import 'package:review_ai/services/kakao_api_service.dart';
 import 'package:review_ai/services/location_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -268,6 +269,98 @@ void main() {
       expect(find.text('명동 김치찌개'), findsOneWidget);
     });
 
+    testWidgets(
+      'does not stack duplicate permission dialogs on resume and pops screen on cancel',
+      (tester) async {
+        final locationService = _ScriptedLocationService(
+          grantPermissionOnSecondCall: false,
+        );
+        // Always deny permission
+        final alwaysDeniedLocation = _AlwaysDeniedLocationService();
+        final kakaoService = _StubKakaoApiService(const []);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              locationServiceProvider.overrideWithValue(alwaysDeniedLocation),
+              kakaoApiServiceProvider.overrideWithValue(kakaoService),
+            ],
+            child: MaterialApp(
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const RestaurantSearchScreen(
+                            foodName: '김치찌개',
+                            category: '한식',
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('검색 열기'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(locationService.calls, 0);
+
+        await tester.tap(find.text('검색 열기'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+
+        // App resumes while permission dialog is still open -> no duplicate dialog
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(alwaysDeniedLocation.calls, 1);
+
+        // Tapping 취소 pops dialog AND RestaurantSearchScreen cleanly
+        await tester.tap(find.text('취소'));
+        await tester.pumpAndSettle();
+        expect(find.byType(RestaurantSearchScreen), findsNothing);
+        expect(find.text('검색 열기'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'EditReviewDialog scrolls without overflow when review is multi-line and keyboard is open',
+      (tester) async {
+        final longReview = List.generate(
+          15,
+          (i) => '리뷰 줄 ${i + 1}: 맛있어요!',
+        ).join('\n');
+        final reviewNotifier = ReviewNotifier()
+          ..setGeneratedReviews([longReview]);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [reviewProvider.overrideWith((ref) => reviewNotifier)],
+            child: MaterialApp(
+              home: MediaQuery(
+                data: const MediaQueryData(
+                  size: Size(360, 640),
+                  viewInsets: EdgeInsets.only(bottom: 320),
+                ),
+                child: Scaffold(
+                  body: EditReviewDialog(index: 0, currentReview: longReview),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('저장'), findsOneWidget);
+      },
+    );
+
     test(
       'searchRestaurants clears stale restaurants immediately on start',
       () async {
@@ -299,6 +392,16 @@ void main() {
       },
     );
   });
+}
+
+class _AlwaysDeniedLocationService extends LocationService {
+  int calls = 0;
+
+  @override
+  Future<UserLocation?> getCurrentLocation() async {
+    calls++;
+    throw const UserPermissionDeniedException('위치 권한이 필요합니다.');
+  }
 }
 
 class _DelayedKakaoApiService extends KakaoApiService {

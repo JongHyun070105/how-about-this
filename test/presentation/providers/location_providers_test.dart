@@ -10,11 +10,26 @@ import 'package:review_ai/services/location_service.dart';
 
 class _FakeLocationService extends LocationService {
   final UserLocation? location;
+  final Object? getLocationError;
+  final LocationPermissionStatus permissionStatus;
 
-  _FakeLocationService(this.location);
+  _FakeLocationService(
+    this.location, {
+    this.getLocationError,
+    this.permissionStatus = LocationPermissionStatus.whileInUse,
+  });
 
   @override
-  Future<UserLocation?> getCurrentLocation() async => location;
+  Future<UserLocation?> getCurrentLocation() async {
+    if (getLocationError != null) {
+      throw getLocationError!;
+    }
+    return location;
+  }
+
+  @override
+  Future<LocationPermissionStatus> requestLocationPermission() async =>
+      permissionStatus;
 }
 
 class _ControllableKakaoApiService extends KakaoApiService {
@@ -138,6 +153,45 @@ void main() {
         notifier.clearLocationCache();
         expect(notifier.state.currentLocation, isNull);
         expect(notifier.state.errorMessage, isNull);
+      },
+    );
+
+    test(
+      'LocationException transitions searchRestaurants and requestLocationPermission to noLocation',
+      () async {
+        final notifier = RestaurantSearchNotifier(
+          _FakeLocationService(
+            null,
+            getLocationError: const LocationException('위치 서비스가 꺼져 있습니다.'),
+          ),
+          _ControllableKakaoApiService(const []),
+        );
+        addTearDown(notifier.dispose);
+
+        await notifier.searchRestaurants(foodName: '김치찌개', category: '한식');
+        expect(notifier.state.status, RestaurantSearchStatus.noLocation);
+        expect(notifier.state.errorMessage, '위치 서비스가 꺼져 있습니다.');
+
+        await notifier.requestLocationPermission();
+        expect(notifier.state.status, RestaurantSearchStatus.noLocation);
+        expect(notifier.state.errorMessage, '위치 서비스가 꺼져 있습니다.');
+      },
+    );
+
+    test(
+      'unableToDetermine permission is treated as noPermission instead of granted',
+      () async {
+        final notifier = RestaurantSearchNotifier(
+          _FakeLocationService(
+            null,
+            permissionStatus: LocationPermissionStatus.unableToDetermine,
+          ),
+          _ControllableKakaoApiService(const []),
+        );
+        addTearDown(notifier.dispose);
+
+        await notifier.requestLocationPermission();
+        expect(notifier.state.status, RestaurantSearchStatus.noPermission);
       },
     );
   });
