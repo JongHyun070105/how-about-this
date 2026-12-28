@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -685,6 +686,44 @@ void main() {
         expect(
           await AuthService.getValidAccessToken(),
           equals('fresh_gen2_token'),
+        );
+      },
+    );
+
+    test(
+      'SocketException/TimeoutException 시 isNetworkError가 true인 AuthException을 던진다',
+      () async {
+        AuthService.mockClient = MockClient((_) async {
+          throw const SocketException('No internet');
+        });
+        await expectLater(
+          AuthService.getValidAccessToken(),
+          throwsA(
+            isA<AuthException>().having(
+              (e) => e.isNetworkError,
+              'isNetworkError',
+              isTrue,
+            ),
+          ),
+        );
+
+        AuthService.setMockToken(
+          accessToken: 'expired',
+          refreshToken: 'valid_refresh',
+          expiry: DateTime.now().subtract(const Duration(minutes: 5)),
+        );
+        AuthService.mockClient = MockClient((_) async {
+          throw const SocketException('No internet');
+        });
+        await expectLater(
+          AuthService.getValidAccessToken(),
+          throwsA(
+            isA<AuthException>().having(
+              (e) => e.isNetworkError,
+              'isNetworkError',
+              isTrue,
+            ),
+          ),
         );
       },
     );

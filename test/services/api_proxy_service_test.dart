@@ -602,6 +602,24 @@ void main() {
               ),
             ),
           );
+
+          final authFailService = ApiProxyService(
+            http_testing.MockClient((_) async => http.Response('{}', 200)),
+            'https://test-proxy.example.com',
+            tokenProvider: () async =>
+                throw AuthException('인증 서버에 연결할 수 없습니다.'),
+          );
+
+          await expectLater(
+            authFailService.generateContent('hello'),
+            throwsA(
+              isA<ApiException>().having(
+                (e) => e.message,
+                'message',
+                '인증 서버에 연결할 수 없습니다.',
+              ),
+            ),
+          );
         },
       );
     });
