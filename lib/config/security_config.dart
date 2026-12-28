@@ -85,12 +85,12 @@ class SecurityConfig {
     caseSensitive: false,
   );
   static final RegExp _apiKeyHiddenRegex = RegExp(
-    r'(?:x-goog-api-key|api[_-]?key|apikey)\s*[:=]\s*[^\s,;]+|'
+    r'(?:x-goog-api-key|api[_-]?key|apikey)["\x27]?\s*[:=]\s*["\x27]?[^\s,;}"\x27]+["\x27]?|'
     '${AppConstants.apiKeyHiddenPattern}',
     caseSensitive: false,
   );
   static final RegExp _appCheckHeaderRegex = RegExp(
-    r'(X-Firebase-AppCheck\s*[:=]\s*)[^\s,;]+',
+    r'(X-Firebase-AppCheck["\x27]?\s*[:=]\s*["\x27]?)[^\s,;}"\x27]+',
     caseSensitive: false,
   );
   static final RegExp _coordQueryRegex = RegExp(
@@ -98,7 +98,7 @@ class SecurityConfig {
     caseSensitive: false,
   );
   static final RegExp _tokenHiddenRegex = RegExp(
-    r'(?:access_?token|refresh_?token|token)\s*[:=]\s*[^\s,;]+|'
+    r'(?:access_?token|refresh_?token|token)["\x27]?\s*[:=]\s*["\x27]?[^\s,;}"\x27]+["\x27]?|'
     '${AppConstants.tokenHiddenPattern}',
     caseSensitive: false,
   );
@@ -213,8 +213,11 @@ class SecurityInitializer {
     return result;
   }
 
+  static bool get _allowDebugOrProfileTools =>
+      EnvironmentConfig.isDevelopment || EnvironmentConfig.isStaging;
+
   static bool _calculateOverallSecurityStatus(SecurityCheckResult result) {
-    if (EnvironmentConfig.isDevelopment) {
+    if (_allowDebugOrProfileTools) {
       return !result.isRootedOrJailbroken && result.isAppIntegrityValid;
     }
     return !result.isRootedOrJailbroken &&
@@ -234,9 +237,9 @@ class SecurityInitializer {
       message = '보안상의 이유로 루팅 또는 탈옥된 기기에서는 앱을 사용할 수 없습니다.';
     } else if (!result.isAppIntegrityValid) {
       message = '앱이 위변조되었습니다. 공식 스토어에서 다시 다운로드해주세요.';
-    } else if (result.isDebuggerAttached && !EnvironmentConfig.isDevelopment) {
+    } else if (result.isDebuggerAttached && !_allowDebugOrProfileTools) {
       message = '디버거가 연결되어 있어 앱을 종료합니다.';
-    } else if (result.isEmulator && !EnvironmentConfig.isDevelopment) {
+    } else if (result.isEmulator && !_allowDebugOrProfileTools) {
       message = '에뮬레이터 환경에서는 앱을 실행할 수 없습니다.';
     } else if (result.error != null || !result.isSecure) {
       message = '보안 검증 중 오류가 발생했습니다. 앱을 다시 실행하거나 공식 스토어에서 재설치해주세요.';

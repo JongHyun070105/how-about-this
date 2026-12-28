@@ -16,6 +16,7 @@ class FakeFirebaseCrashlytics implements FirebaseCrashlytics {
   dynamic recordedException;
   StackTrace? recordedStackTrace;
   dynamic recordedReason;
+  bool? recordedPrintDetails;
   bool? recordedFatal;
 
   String? userIdentifier;
@@ -52,6 +53,7 @@ class FakeFirebaseCrashlytics implements FirebaseCrashlytics {
     recordedException = exception;
     recordedStackTrace = stack;
     recordedReason = reason;
+    recordedPrintDetails = printDetails;
     recordedFatal = fatal;
   }
 
@@ -112,7 +114,16 @@ void main() {
       expect(fakeCrashlytics.recordedException, equals(exception));
       expect(fakeCrashlytics.recordedStackTrace, equals(stackTrace));
       expect(fakeCrashlytics.recordedReason, equals('Order submission failed'));
+      expect(fakeCrashlytics.recordedPrintDetails, equals(kDebugMode));
       expect(fakeCrashlytics.recordedFatal, isTrue);
+
+      // 릴리즈 LoggerService.e 호출 시 printDetails: false로 logcat 출력을 억제
+      LoggerService.debugModeOverride = false;
+      addTearDown(() => LoggerService.debugModeOverride = null);
+      LoggerService.e('prod error', Exception('secret'));
+      await Future<void>.delayed(Duration.zero);
+      expect(fakeCrashlytics.recordedPrintDetails, isFalse);
+      expect(fakeCrashlytics.recordedFatal, isFalse);
     });
 
     test('setUserIdentifier() 호출 시 올바른 사용자 키 식별 정보가 설정되어야 함', () async {

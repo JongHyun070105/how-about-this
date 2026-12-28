@@ -65,6 +65,7 @@ class LoggerService {
             sanitizedError,
             stackTrace,
             reason: sanitizedMessage,
+            printDetails: false,
             fatal: false,
           )
           .catchError((_) {}),
@@ -86,6 +87,7 @@ class LoggerService {
             sanitizedError,
             stackTrace,
             reason: sanitizedMessage,
+            printDetails: false,
             fatal: true,
           )
           .catchError((_) {}),

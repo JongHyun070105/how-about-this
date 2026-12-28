@@ -65,7 +65,7 @@ class CrashReportingService {
     StackTrace? stack, {
     dynamic reason,
     Iterable<Object> information = const [],
-    bool printDetails = true,
+    bool printDetails = kDebugMode,
     bool fatal = false,
   }) async {
     if (!_canAccessCrashlytics) return;

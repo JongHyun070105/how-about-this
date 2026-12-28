@@ -55,6 +55,21 @@ void main() {
         expect(sanitized, contains('TOKEN_HIDDEN'));
         expect(sanitized, contains('PATH_HIDDEN/'));
       });
+
+      test('JSON 직렬화된 accessToken, apiKey, X-Firebase-AppCheck 값도 마스킹됨', () {
+        const jsonPayload =
+            '{"accessToken":"tok_abc_123","refreshToken":"ref_xyz_456",'
+            '"apiKey":"secret_key_789","X-Firebase-AppCheck":"hdr_appcheck_999"}';
+
+        final sanitized = SecurityConfig.sanitizeErrorMessage(jsonPayload);
+
+        expect(sanitized, isNot(contains('tok_abc_123')));
+        expect(sanitized, isNot(contains('ref_xyz_456')));
+        expect(sanitized, isNot(contains('secret_key_789')));
+        expect(sanitized, isNot(contains('hdr_appcheck_999')));
+        expect(sanitized, contains('API_KEY_HIDDEN'));
+        expect(sanitized, contains('TOKEN_HIDDEN'));
+      });
     });
 
     group('보안 검사', () {
