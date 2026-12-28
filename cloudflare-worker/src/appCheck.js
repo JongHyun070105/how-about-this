@@ -102,14 +102,19 @@ async function loadJwks(fetcher, { forceRefresh = false } = {}) {
     }
     if (!Array.isArray(jwks?.keys)) throw new AppCheckUnavailableError("Invalid App Check keys");
 
+    const servedFromEdge =
+      !forceRefresh &&
+      response.headers.get("cf-cache-status")?.toUpperCase() === "HIT";
     if (useCache) {
       const refreshedAt = Date.now();
       cachedJwks = jwks;
       cachedJwksFetchedAt = refreshedAt;
       cachedJwksExpiresAt = refreshedAt + cacheTtl(response);
-      lastJwksRefreshAt = refreshedAt;
+      if (forceRefresh || !servedFromEdge) {
+        lastJwksRefreshAt = refreshedAt;
+      }
     }
-    return { jwks, fromCache: false };
+    return { jwks, fromCache: servedFromEdge };
   } catch (error) {
     if (useCache && !forceRefresh && cachedJwks && now - cachedJwksFetchedAt < STALE_JWKS_GRACE_MS) {
       cachedJwksExpiresAt = Math.max(cachedJwksExpiresAt, Date.now() + JWKS_REFRESH_COOLDOWN_MS);

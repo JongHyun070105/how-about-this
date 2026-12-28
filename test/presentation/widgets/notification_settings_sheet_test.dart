@@ -216,6 +216,34 @@ void main() {
     expect(find.text('오류'), findsOneWidget);
     expect(find.textContaining('선택을 저장하지 못했습니다'), findsOneWidget);
   });
+
+  testWidgets('좁은 화면과 큰 글꼴(1.6x)에서도 SettingsSheet가 오버플로 없이 렌더링된다', (
+    tester,
+  ) async {
+    final cache = _FakeCacheService();
+    final notifications = _FakeNotificationService();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 480),
+            textScaler: TextScaler.linear(1.6),
+          ),
+          child: Scaffold(
+            body: SettingsSheet(
+              notificationService: notifications,
+              cacheService: cache,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('식사 알림'), findsOneWidget);
+  });
 }
 
 class _FailingStorageService extends PersistentStorageService {

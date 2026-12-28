@@ -112,6 +112,12 @@ class RestaurantSearchNotifier extends StateNotifier<RestaurantSearchState> {
         status: RestaurantSearchStatus.noPermission,
         errorMessage: e.message,
       );
+    } on LocationException catch (e) {
+      if (!mounted || generation != _requestGeneration) return;
+      state = state.copyWith(
+        status: RestaurantSearchStatus.noLocation,
+        errorMessage: e.message,
+      );
     } catch (e) {
       if (!mounted || generation != _requestGeneration) return;
       state = state.copyWith(
@@ -138,16 +144,41 @@ class RestaurantSearchNotifier extends StateNotifier<RestaurantSearchState> {
           status: RestaurantSearchStatus.noPermission,
           errorMessage: '위치 권한이 거부되었습니다.',
         );
-      } else {
+      } else if (permission == LocationPermissionStatus.whileInUse ||
+          permission == LocationPermissionStatus.always) {
         // 권한이 허용된 경우, 현재 위치 가져오기
         final location = await _locationService.getCurrentLocation();
         if (!mounted || generation != _requestGeneration) return;
+        if (location == null) {
+          state = state.copyWith(
+            status: RestaurantSearchStatus.noLocation,
+            errorMessage: '위치 정보를 가져올 수 없습니다.',
+          );
+          return;
+        }
         state = state.copyWith(
           status: RestaurantSearchStatus.idle,
           currentLocation: location,
           clearErrorMessage: true,
         );
+      } else {
+        state = state.copyWith(
+          status: RestaurantSearchStatus.noPermission,
+          errorMessage: '위치 권한 상태를 확인할 수 없습니다. 설정에서 권한을 확인해주세요.',
+        );
       }
+    } on UserPermissionDeniedException catch (e) {
+      if (!mounted || generation != _requestGeneration) return;
+      state = state.copyWith(
+        status: RestaurantSearchStatus.noPermission,
+        errorMessage: e.message,
+      );
+    } on LocationException catch (e) {
+      if (!mounted || generation != _requestGeneration) return;
+      state = state.copyWith(
+        status: RestaurantSearchStatus.noLocation,
+        errorMessage: e.message,
+      );
     } catch (e) {
       if (!mounted || generation != _requestGeneration) return;
       state = state.copyWith(

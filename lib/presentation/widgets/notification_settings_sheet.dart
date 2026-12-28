@@ -234,132 +234,138 @@ class _SettingsSheetState extends State<SettingsSheet> {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // 드래그 핸들
-            Container(
-              margin: const EdgeInsets.only(top: 12),
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Theme.of(context).dividerColor,
-                borderRadius: BorderRadius.circular(2),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 드래그 핸들
+              Container(
+                margin: const EdgeInsets.only(top: 12),
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Theme.of(context).dividerColor,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
 
-            // 헤더
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      Icons.notifications_active,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        '식사 알림',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          fontFamily: 'SCDream',
-                        ),
+              // 헤더
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      Text(
-                        '식사 시간에 알림을 받아보세요',
+                      child: Icon(
+                        Icons.notifications_active,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            '식사 알림',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              fontFamily: 'SCDream',
+                            ),
+                          ),
+                          Text(
+                            '식사 시간에 알림을 받아보세요',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color:
+                                  Theme.of(
+                                    context,
+                                  ).textTheme.bodySmall?.color ??
+                                  Colors.grey,
+                              fontFamily: 'SCDream',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // 알림 설정 목록
+              if (_isLoading)
+                const Padding(
+                  padding: EdgeInsets.all(40),
+                  child: CupertinoActivityIndicator(),
+                )
+              else ...[
+                NotificationTile(
+                  icon: Icons.wb_sunny_outlined,
+                  iconColor:
+                      Theme.of(context).iconTheme.color ?? Colors.grey[800]!,
+                  title: '점심 알림',
+                  subtitle: '매일 오후 12:00',
+                  value: _lunchEnabled,
+                  onChanged: _isBusy ? null : _toggleLunch,
+                ),
+                NotificationTile(
+                  icon: Icons.nightlight_outlined,
+                  iconColor:
+                      Theme.of(context).iconTheme.color ?? Colors.grey[800]!,
+                  title: '저녁 알림',
+                  subtitle: '매일 오후 7:00',
+                  value: _dinnerEnabled,
+                  onChanged: _isBusy ? null : _toggleDinner,
+                ),
+
+                const Divider(height: 32),
+
+                CacheClearTile(
+                  cacheSize: _cacheSize,
+                  onClearPressed: _confirmAndClearCache,
+                ),
+                if (_statusMessage != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _isStatusError
+                            ? Theme.of(context).colorScheme.errorContainer
+                            : Theme.of(
+                                context,
+                              ).colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        _statusMessage!,
                         style: TextStyle(
                           fontSize: 13,
-                          color:
-                              Theme.of(context).textTheme.bodySmall?.color ??
-                              Colors.grey,
                           fontFamily: 'SCDream',
+                          color: _isStatusError
+                              ? Theme.of(context).colorScheme.onErrorContainer
+                              : Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-
-            // 알림 설정 목록
-            if (_isLoading)
-              const Padding(
-                padding: EdgeInsets.all(40),
-                child: CupertinoActivityIndicator(),
-              )
-            else ...[
-              NotificationTile(
-                icon: Icons.wb_sunny_outlined,
-                iconColor:
-                    Theme.of(context).iconTheme.color ?? Colors.grey[800]!,
-                title: '점심 알림',
-                subtitle: '매일 오후 12:00',
-                value: _lunchEnabled,
-                onChanged: _isBusy ? null : _toggleLunch,
-              ),
-              NotificationTile(
-                icon: Icons.nightlight_outlined,
-                iconColor:
-                    Theme.of(context).iconTheme.color ?? Colors.grey[800]!,
-                title: '저녁 알림',
-                subtitle: '매일 오후 7:00',
-                value: _dinnerEnabled,
-                onChanged: _isBusy ? null : _toggleDinner,
-              ),
-
-              const Divider(height: 32),
-
-              CacheClearTile(
-                cacheSize: _cacheSize,
-                onClearPressed: _confirmAndClearCache,
-              ),
-              if (_statusMessage != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _isStatusError
-                          ? Theme.of(context).colorScheme.errorContainer
-                          : Theme.of(
-                              context,
-                            ).colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      _statusMessage!,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontFamily: 'SCDream',
-                        color: _isStatusError
-                            ? Theme.of(context).colorScheme.onErrorContainer
-                            : Theme.of(context).colorScheme.onSurface,
-                      ),
                     ),
                   ),
-                ),
+              ],
+
+              const SizedBox(height: 20),
             ],
-
-            const SizedBox(height: 20),
-          ],
+          ),
         ),
       ),
     );

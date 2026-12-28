@@ -31,6 +31,7 @@ class _RestaurantSearchScreenState extends ConsumerState<RestaurantSearchScreen>
     with WidgetsBindingObserver {
   bool _hasStartedSearch = false;
   bool _isLaunchingDeliveryApp = false;
+  bool _isPermissionDialogOpen = false;
 
   @override
   void initState() {
@@ -51,7 +52,10 @@ class _RestaurantSearchScreenState extends ConsumerState<RestaurantSearchScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed || !mounted || !_hasStartedSearch) {
+    if (state != AppLifecycleState.resumed ||
+        !mounted ||
+        !_hasStartedSearch ||
+        _isPermissionDialogOpen) {
       return;
     }
     final currentStatus = ref.read(restaurantSearchProvider).status;
@@ -198,36 +202,41 @@ class _RestaurantSearchScreenState extends ConsumerState<RestaurantSearchScreen>
   }
 
   Future<void> _showPermissionDialog() async {
-    if (!mounted) return;
+    if (!mounted || _isPermissionDialogOpen) return;
+    _isPermissionDialogOpen = true;
     final parentNavigator = Navigator.of(context);
     final notifier = ref.read(restaurantSearchProvider.notifier);
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('위치 권한 필요'),
-        content: const Text(
-          '내 주변 맛집을 찾기 위해 위치 권한이 필요합니다.\n설정에서 위치 권한을 허용해주세요.',
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('위치 권한 필요'),
+          content: const Text(
+            '내 주변 맛집을 찾기 위해 위치 권한이 필요합니다.\n설정에서 위치 권한을 허용해주세요.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                if (mounted && parentNavigator.canPop()) {
+                  parentNavigator.pop();
+                }
+              },
+              child: const Text('취소'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                notifier.openAppSettings();
+              },
+              child: const Text('설정으로 이동'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              if (mounted && parentNavigator.canPop()) {
-                parentNavigator.pop();
-              }
-            },
-            child: const Text('취소'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              notifier.openAppSettings();
-            },
-            child: const Text('설정으로 이동'),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      _isPermissionDialogOpen = false;
+    }
   }
 }

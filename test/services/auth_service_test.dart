@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -624,5 +625,107 @@ void main() {
         equals('new_session_access'),
       );
     });
+
+    test(
+      '진행 중인 리프레시 도중 invalidateAccessToken() 호출 시 다음 요청은 새 세대로 발급·캐싱한다',
+      () async {
+        // 만료 임박 상태(1분 버퍼 내)에서 기존 토큰이 메모리에 남아 있는 상황
+        AuthService.setMockToken(
+          accessToken: 'expiring_access',
+          refreshToken: 'valid_refresh',
+          expiry: DateTime.now().add(const Duration(seconds: 30)),
+        );
+
+        final firstRefreshCompleter = Completer<http.Response>();
+        var refreshCalls = 0;
+        AuthService.mockClient = MockClient((request) async {
+          if (request.url.path.endsWith('/api/auth/refresh')) {
+            refreshCalls++;
+            if (refreshCalls == 1) {
+              return firstRefreshCompleter.future;
+            }
+            return http.Response(
+              jsonEncode({
+                'accessToken': 'fresh_gen2_token',
+                'expiresIn': 3600,
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response('Not Found', 404);
+        });
+
+        // 1. 요청 B가 만료 임박으로 리프레시 시작 (generation = G)
+        final staleRefresh = AuthService.getValidAccessToken();
+        await Future<void>.delayed(Duration.zero);
+        expect(refreshCalls, 1);
+
+        // 2. 요청 A가 401로 expiring_access 무효화 후 즉시 재발급 시도 (generation = G + 1)
+        await AuthService.invalidateAccessToken(failedToken: 'expiring_access');
+        final retryToken = await AuthService.getValidAccessToken();
+        expect(retryToken, equals('fresh_gen2_token'));
+        expect(refreshCalls, 2);
+
+        // 3. 새 토큰이 정상 캐싱되어 추가 네트워크 호출 없이 재사용되어야 함
+        expect(
+          await AuthService.getValidAccessToken(),
+          equals('fresh_gen2_token'),
+        );
+        expect(refreshCalls, 2);
+
+        // 4. 지연된 이전 세대 리프레시가 뒤늦게 완료되어도 새 캐시를 덮어쓰지 않아야 함
+        firstRefreshCompleter.complete(
+          http.Response(
+            jsonEncode({'accessToken': 'stale_gen1_token', 'expiresIn': 3600}),
+            200,
+            headers: {'content-type': 'application/json'},
+          ),
+        );
+        await staleRefresh;
+        expect(
+          await AuthService.getValidAccessToken(),
+          equals('fresh_gen2_token'),
+        );
+      },
+    );
+
+    test(
+      'SocketException/TimeoutException 시 isNetworkError가 true인 AuthException을 던진다',
+      () async {
+        AuthService.mockClient = MockClient((_) async {
+          throw const SocketException('No internet');
+        });
+        await expectLater(
+          AuthService.getValidAccessToken(),
+          throwsA(
+            isA<AuthException>().having(
+              (e) => e.isNetworkError,
+              'isNetworkError',
+              isTrue,
+            ),
+          ),
+        );
+
+        AuthService.setMockToken(
+          accessToken: 'expired',
+          refreshToken: 'valid_refresh',
+          expiry: DateTime.now().subtract(const Duration(minutes: 5)),
+        );
+        AuthService.mockClient = MockClient((_) async {
+          throw const SocketException('No internet');
+        });
+        await expectLater(
+          AuthService.getValidAccessToken(),
+          throwsA(
+            isA<AuthException>().having(
+              (e) => e.isNetworkError,
+              'isNetworkError',
+              isTrue,
+            ),
+          ),
+        );
+      },
+    );
   });
 }

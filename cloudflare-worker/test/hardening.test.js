@@ -1140,3 +1140,66 @@ test("validateTokenRequest trims deviceId and rejects blank or control-character
     assert.throws(() => validateTokenRequest(invalid), /is invalid/);
   }
 });
+
+test("App Check bypasses stale edge-cached JWKS (cf-cache-status: HIT) on cold isolate key rotation", async (t) => {
+  resetAppCheckJwksCacheForTesting();
+  t.after(() => resetAppCheckJwksCacheForTesting());
+
+  const pair1 = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"],
+  );
+  const pair2 = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"],
+  );
+  const jwk1 = { ...(await crypto.subtle.exportKey("jwk", pair1.publicKey)), kid: "kid-edge-old", kty: "RSA" };
+  const jwk2 = { ...(await crypto.subtle.exportKey("jwk", pair2.publicKey)), kid: "kid-edge-new", kty: "RSA" };
+
+  const nowMs = 1_700_000_000_000;
+  t.mock.method(Date, "now", () => nowMs);
+
+  const seenOptions = [];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    seenOptions.push(options);
+    if (seenOptions.length === 1) {
+      return new Response(JSON.stringify({ keys: [jwk1] }), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "public, max-age=300",
+          "cf-cache-status": "HIT",
+        },
+      });
+    }
+    return new Response(JSON.stringify({ keys: [jwk1, jwk2] }), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "public, max-age=300",
+        "cf-cache-status": "DYNAMIC",
+      },
+    });
+  });
+
+  const env = {
+    FIREBASE_PROJECT_NUMBER: "123456789",
+    FIREBASE_APP_IDS: "1:123456789:android:abc",
+  };
+  const rotatedToken = await createSignedAppCheckToken({
+    kid: "kid-edge-new",
+    privateKey: pair2.privateKey,
+    projectNumber: "123456789",
+    appId: "1:123456789:android:abc",
+    nowSeconds: Math.floor(nowMs / 1000),
+  });
+
+  const payload = await verifyFirebaseAppCheckToken(rotatedToken, env);
+  assert.equal(payload.sub, "1:123456789:android:abc");
+  assert.equal(seenOptions.length, 2);
+  assert.equal(seenOptions[0].cf.cacheTtl, 300);
+  assert.equal(seenOptions[1].cf.cacheTtl, 0);
+  assert.equal(seenOptions[1].headers["Cache-Control"], "no-cache");
+});

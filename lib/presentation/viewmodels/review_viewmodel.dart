@@ -248,7 +248,9 @@ class ReviewViewModel extends StateNotifier<ReviewState> {
     LoggerService.e('리뷰 생성 오류 상세: $error');
 
     String userMessage;
-    if (error is NetworkException ||
+    if (error is ImageValidationException) {
+      userMessage = error.message;
+    } else if (error is NetworkException ||
         errorString.contains('socketexception') ||
         errorString.contains('timeoutexception') ||
         errorString.contains('handshakeexception')) {

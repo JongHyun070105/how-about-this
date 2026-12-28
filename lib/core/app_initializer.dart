@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
@@ -34,13 +36,7 @@ class AppInitializer {
       );
     }
 
-    // 정식 빌드는 Play Integrity/App Attest, 디버그 빌드는 Firebase Debug
-    // provider를 사용합니다. 서버 강제 전환 전에는 실패를 기록하고 진행합니다.
-    await AppAttestationService.initialize().catchError((error, stack) {
-      LoggerService.e('App attestation initialization failed', error, stack);
-    });
-
-    // Crash Reporting 시스템 초기화 (내부적으로 Crashlytics 설정)
+    // Crash Reporting 시스템 초기화 (App Check 등 후속 초기화 오류도 누락 없이 수집)
     await CrashReportingService().initialize().catchError((error, stack) {
       LoggerService.e(
         'CrashReportingService initialization failed',
@@ -49,20 +45,13 @@ class AppInitializer {
       );
     });
 
-    // Flutter 프레임워크 에러
-    FlutterError.onError = (errorDetails) {
-      CrashReportingService().recordError(
-        errorDetails.exception,
-        errorDetails.stack,
-        fatal: true,
-      );
-    };
+    configureGlobalErrorHandlers();
 
-    // 잡히지 않은 비동기 에러
-    PlatformDispatcher.instance.onError = (error, stack) {
-      CrashReportingService().recordError(error, stack, fatal: true);
-      return true;
-    };
+    // 정식 빌드는 Play Integrity/App Attest, 디버그 빌드는 Firebase Debug
+    // provider를 사용합니다. 서버 강제 전환 전에는 실패를 기록하고 진행합니다.
+    await AppAttestationService.initialize().catchError((error, stack) {
+      LoggerService.e('App attestation initialization failed', error, stack);
+    });
 
     // Firebase Performance
     await FirebasePerformance.instance
@@ -80,27 +69,75 @@ class AppInitializer {
       LoggerService.e('AuthService initialization failed: $e');
     });
 
-    // 필수 서비스 초기화 (UI 비차단) - 각 서비스별 에러 캡처로 부분 실패 허용
-    await Future.wait([
-      SecurityInitializer.initialize().catchError((e) {
-        LoggerService.e('SecurityInitializer failed: $e');
-      }),
-      MobileAds.instance.initialize().catchError((e) {
-        LoggerService.e('MobileAds initialization failed: $e');
-        return InitializationStatus({});
-      }),
-      RemoteConfigService().initialize().catchError((e) {
-        LoggerService.e('RemoteConfigService initialization failed: $e');
-      }),
-      ServerTimeService.initialize().catchError((e) {
-        LoggerService.e('ServerTimeService initialization failed: $e');
-      }),
-      NotificationService().initialize().catchError((e) {
-        LoggerService.e('NotificationService initialization failed: $e');
-      }),
+    // 필수 서비스 초기화 (Splash 장기 블로킹 방지를 위해 5초 타임아웃 적용)
+    await runBoundedStartupTasks([
+      (name: 'SecurityInitializer', task: SecurityInitializer.initialize),
+      (name: 'MobileAds', task: () => MobileAds.instance.initialize()),
+      (
+        name: 'RemoteConfigService',
+        task: () => RemoteConfigService().initialize(),
+      ),
+      (name: 'ServerTimeService', task: ServerTimeService.initialize),
+      (
+        name: 'NotificationService',
+        task: () => NotificationService().initialize(),
+      ),
     ]);
 
     SecurityConfig.logAdConfiguration();
+  }
+
+  /// 전역 Flutter/비동기 에러 핸들러 등록 (테스트 가능)
+  @visibleForTesting
+  static void configureGlobalErrorHandlers({
+    CrashReportingService? crashReporting,
+  }) {
+    final reporter = crashReporting ?? CrashReportingService();
+
+    // Flutter 프레임워크 에러 (레이아웃/이미지 등 비치명적 UI 에러는 non-fatal로 기록)
+    FlutterError.onError = (errorDetails) {
+      if (kDebugMode) {
+        FlutterError.presentError(errorDetails);
+      }
+      unawaited(
+        reporter
+            .recordError(
+              errorDetails.exception,
+              errorDetails.stack,
+              reason: errorDetails.context,
+              printDetails: kDebugMode,
+              fatal: false,
+            )
+            .catchError((_) {}),
+      );
+    };
+
+    // 잡히지 않은 비동기 에러
+    PlatformDispatcher.instance.onError = (error, stack) {
+      unawaited(
+        reporter
+            .recordError(error, stack, printDetails: kDebugMode, fatal: true)
+            .catchError((_) {}),
+      );
+      return true;
+    };
+  }
+
+  /// 콜드 스타트 서비스들을 개별 타임아웃/에러 격리 하에 병렬 초기화
+  @visibleForTesting
+  static Future<void> runBoundedStartupTasks(
+    List<({String name, Future<void> Function() task})> tasks, {
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    await Future.wait(
+      tasks.map((entry) async {
+        try {
+          await entry.task().timeout(timeout);
+        } catch (e) {
+          LoggerService.e('${entry.name} initialization failed: $e');
+        }
+      }),
+    );
   }
 
   static Future<void> _configureSystemUI() async {

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:review_ai/config/security_config.dart';
 import 'package:review_ai/core/exceptions.dart';
 import 'package:review_ai/data/models/location_models.dart';
+import 'package:review_ai/services/auth_service.dart';
 import 'package:review_ai/services/kakao_api_service.dart';
 import 'package:review_ai/utils/error_handler.dart';
 
@@ -138,6 +139,11 @@ void main() {
       final message = ErrorHandler.sanitizeMessage(error);
 
       expect(message, contains('취소'));
+    });
+
+    test('AuthException → 해당 인증 안내 메시지 그대로 전달', () {
+      final error = AuthException('네트워크 연결을 확인해주세요.', isNetworkError: true);
+      expect(ErrorHandler.sanitizeMessage(error), '네트워크 연결을 확인해주세요.');
     });
 
     test('KakaoApiException → 해당 예외 메시지 그대로 전달', () {

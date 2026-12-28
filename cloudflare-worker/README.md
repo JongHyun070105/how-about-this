@@ -46,7 +46,7 @@ npx --no-install wrangler deploy --dry-run --env production
 #### GEMINI_API_KEY 설정
 
 ```bash
-npx wrangler secret put GEMINI_API_KEY
+npx wrangler secret put GEMINI_API_KEY --env production
 ```
 
 프롬프트가 나오면 Gemini API 키를 입력하세요.
@@ -54,7 +54,7 @@ npx wrangler secret put GEMINI_API_KEY
 #### JWT_SECRET 설정
 
 ```bash
-npx wrangler secret put JWT_SECRET
+npx wrangler secret put JWT_SECRET --env production
 ```
 
 프롬프트가 나오면 랜덤 문자열을 입력하세요 (예: 64자 이상의 랜덤 문자열).
