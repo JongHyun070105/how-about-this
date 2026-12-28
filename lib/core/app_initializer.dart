@@ -126,7 +126,7 @@ class AppInitializer {
   /// 콜드 스타트 서비스들을 개별 타임아웃/에러 격리 하에 병렬 초기화
   @visibleForTesting
   static Future<void> runBoundedStartupTasks(
-    List<({String name, Future<Object?> Function() task})> tasks, {
+    List<({String name, Future<void> Function() task})> tasks, {
     Duration timeout = const Duration(seconds: 5),
   }) async {
     await Future.wait(
