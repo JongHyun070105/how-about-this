@@ -119,6 +119,11 @@ class ApiProxyService {
       throw NetworkException('요청 시간이 초과되었습니다.');
     } on SocketException {
       throw NetworkException('인터넷 연결을 확인해주세요.');
+    } on AuthException catch (e) {
+      if (e.isNetworkError) {
+        throw NetworkException(e.message);
+      }
+      throw ApiException(e.message);
     } catch (e) {
       LoggerService.e('ApiProxyService Error: $e');
       if (e is ApiException) rethrow;
@@ -339,6 +344,10 @@ class ApiProxyService {
     const int maxImageBytes = 4 * 1024 * 1024;
     final path = file.path;
     final stat = await file.stat();
+    if (stat.type == FileSystemEntityType.notFound) {
+      _imageMemoryCache.remove(path);
+      throw ImageValidationException('선택된 이미지 파일을 찾을 수 없습니다. 사진을 다시 선택해주세요.');
+    }
     if (stat.size > maxImageBytes) {
       throw ImageValidationException('이미지 크기가 너무 큽니다 (최대 4MB).');
     }
@@ -354,7 +363,13 @@ class ApiProxyService {
       return (base64: cached.base64, mimeType: cached.mimeType);
     }
 
-    final bytes = await file.readAsBytes();
+    final Uint8List bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } on FileSystemException {
+      _imageMemoryCache.remove(path);
+      throw ImageValidationException('선택된 이미지 파일을 읽을 수 없습니다. 사진을 다시 선택해주세요.');
+    }
     if (bytes.length > maxImageBytes) {
       throw ImageValidationException('이미지 크기가 너무 큽니다 (최대 4MB).');
     }

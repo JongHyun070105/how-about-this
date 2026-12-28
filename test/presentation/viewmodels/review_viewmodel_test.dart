@@ -504,6 +504,59 @@ void main() {
     container.dispose();
   });
 
+  testWidgets('이미지 파일 누락(ImageValidationException) 시 광고 전에 안내 메시지를 표시한다', (
+    tester,
+  ) async {
+    final useCase = _GenerateReviewUseCaseFake(
+      validationError: ImageValidationException(
+        '선택된 이미지 파일을 찾을 수 없습니다. 사진을 다시 선택해주세요.',
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        generateReviewUseCaseProvider.overrideWithValue(useCase),
+        usageTrackingServiceProvider.overrideWithValue(
+          _FakeUsageTrackingService(reached: false),
+        ),
+        adServiceProvider.overrideWith(
+          (ref) => _FakeAdService(showResult: true),
+        ),
+      ],
+    );
+    BuildContext? buildContext;
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) {
+              buildContext = context;
+              return const Scaffold(body: SizedBox.shrink());
+            },
+          ),
+        ),
+      ),
+    );
+
+    final notifier = container.read(reviewProvider.notifier);
+    notifier.setFoodName('김치찌개');
+    notifier.setImage(File('deleted_temp.jpg'));
+    notifier.setDeliveryRating(5);
+    notifier.setTasteRating(5);
+    notifier.setPortionRating(5);
+    notifier.setPriceRating(5);
+
+    await container
+        .read(reviewViewModelProvider.notifier)
+        .generateReviews(buildContext!);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('찾을 수 없습니다'), findsOneWidget);
+    expect(container.read(reviewProvider).isLoading, isFalse);
+    container.dispose();
+  });
+
   testWidgets('SplashScreen은 오프라인 재시도가 2회를 넘겨도 초기화/보안차단으로 진행하지 않고 재시도를 유지한다', (
     tester,
   ) async {

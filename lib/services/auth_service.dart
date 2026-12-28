@@ -134,10 +134,10 @@ class AuthService {
           rethrow;
         } on TimeoutException {
           _debugLog('Token refresh timeout');
-          throw AuthException('서버 응답이 지연되고 있습니다.');
+          throw AuthException('서버 응답이 지연되고 있습니다.', isNetworkError: true);
         } on SocketException {
           _debugLog('Token refresh network error');
-          throw AuthException('네트워크 연결을 확인해주세요.');
+          throw AuthException('네트워크 연결을 확인해주세요.', isNetworkError: true);
         } catch (e, stack) {
           LoggerService.e('Token refresh unexpected error', e, stack);
         }
@@ -218,9 +218,9 @@ class AuthService {
         throw AuthException('인증 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.');
       }
     } on TimeoutException {
-      throw AuthException('서버 응답이 지연되고 있습니다.');
+      throw AuthException('서버 응답이 지연되고 있습니다.', isNetworkError: true);
     } on SocketException {
-      throw AuthException('네트워크 연결을 확인해주세요.');
+      throw AuthException('네트워크 연결을 확인해주세요.', isNetworkError: true);
     } on AuthException {
       rethrow;
     } catch (e, stack) {
@@ -341,6 +341,7 @@ class AuthService {
     _authGeneration++;
     _cachedAccessToken = null;
     _tokenExpiry = null;
+    _inFlightTokenRequest = null;
     await _runStorageSerialized(() async {
       try {
         await Future.wait([
@@ -503,7 +504,8 @@ class AuthService {
 /// 인증 관련 예외 클래스
 class AuthException implements Exception {
   final String message;
-  AuthException(this.message);
+  final bool isNetworkError;
+  AuthException(this.message, {this.isNetworkError = false});
 
   @override
   String toString() => 'AuthException: $message';

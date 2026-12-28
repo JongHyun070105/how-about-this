@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:review_ai/data/models/location_models.dart';
+import 'package:review_ai/services/auth_service.dart';
 import 'package:review_ai/services/kakao_api_service.dart';
 
 class ErrorHandler {
@@ -12,6 +13,8 @@ class ErrorHandler {
       return '인터넷 연결을 확인해주세요.';
     } else if (error is TimeoutException) {
       return '요청 시간이 초과되었습니다.\n인터넷 연결을 확인하거나 잠시 후 다시 시도해주세요.';
+    } else if (error is AuthException) {
+      return error.message;
     } else if (error is KakaoApiException) {
       return error.message;
     } else if (error is UserPermissionDeniedException) {

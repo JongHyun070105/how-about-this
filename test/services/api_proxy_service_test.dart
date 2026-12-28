@@ -551,6 +551,59 @@ void main() {
           throwsA(isA<ImageValidationException>()),
         );
       });
+
+      test(
+        '삭제되거나 존재하지 않는 이미지 파일은 validateImage에서 즉시 ImageValidationException을 던진다',
+        () async {
+          var httpCalls = 0;
+          final client = http_testing.MockClient((request) async {
+            httpCalls++;
+            return http.Response('{}', 200);
+          });
+          final service = ApiProxyService(
+            client,
+            'https://test-proxy.example.com',
+            tokenProvider: () async => 'token',
+          );
+
+          await expectLater(
+            service.validateImage(
+              File('/nonexistent/review_ai_missing_img.jpg'),
+            ),
+            throwsA(
+              isA<ImageValidationException>().having(
+                (e) => e.message,
+                'message',
+                contains('찾을 수 없습니다'),
+              ),
+            ),
+          );
+          expect(httpCalls, 0);
+        },
+      );
+
+      test(
+        'AuthService 네트워크/타임아웃 오류는 ApiProxyService에서 NetworkException으로 보존된다',
+        () async {
+          final service = ApiProxyService(
+            http_testing.MockClient((_) async => http.Response('{}', 200)),
+            'https://test-proxy.example.com',
+            tokenProvider: () async =>
+                throw AuthException('네트워크 연결을 확인해주세요.', isNetworkError: true),
+          );
+
+          await expectLater(
+            service.generateContent('hello'),
+            throwsA(
+              isA<NetworkException>().having(
+                (e) => e.message,
+                'message',
+                contains('네트워크 연결을 확인해주세요.'),
+              ),
+            ),
+          );
+        },
+      );
     });
   });
 }
