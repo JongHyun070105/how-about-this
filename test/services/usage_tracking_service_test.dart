@@ -13,6 +13,8 @@ class MockPersistentStorageService extends PersistentStorageService {
   int getCallCount = 0;
   int setCallCount = 0;
   bool failNextGet = false;
+  bool failNextSet = false;
+  bool failAllSets = false;
   final Map<String, dynamic> store = {};
 
   @override
@@ -32,12 +34,20 @@ class MockPersistentStorageService extends PersistentStorageService {
   @override
   Future<void> setValue<T>(String fileName, String key, T value) async {
     setCallCount++;
+    if (failAllSets || failNextSet) {
+      failNextSet = false;
+      throw StateError('Simulated storage setValue failure');
+    }
     store['$fileName:$key'] = value;
   }
 
   @override
   Future<void> setValues(String fileName, Map<String, dynamic> updates) async {
     setCallCount++;
+    if (failAllSets || failNextSet) {
+      failNextSet = false;
+      throw StateError('Simulated storage setValues failure');
+    }
     for (final entry in updates.entries) {
       store['$fileName:${entry.key}'] = entry.value;
     }
@@ -334,6 +344,45 @@ void main() {
           ),
         );
         expect(await trackingService.getReviewCount(), equals(0));
+      },
+    );
+
+    test(
+      '디스크 저장 실패 시 increment 캐시가 오염되지 않고 읽기/제한 조회는 폴백 오류로 크래시하지 않는다',
+      () async {
+        final today = DateTime.utc(2026, 7, 10);
+        UsageTrackingService.mockGetCurrentDate = () async => today;
+        mockStorage.store['usage_data.json:review_count'] = 0;
+        mockStorage.store['usage_data.json:total_recommendation_count'] = 0;
+        mockStorage.store['usage_data.json:last_reset_date'] = '2026-07-10';
+        mockStorage.store['usage_data.json:last_access_timestamp'] =
+            today.millisecondsSinceEpoch;
+
+        // setValue 실패 시 메모리 캐시 카운트가 증가하지 않아야 함
+        mockStorage.failNextSet = true;
+        await expectLater(
+          trackingService.incrementReviewCount(),
+          throwsStateError,
+        );
+        expect(await trackingService.getReviewCount(), equals(0));
+
+        mockStorage.failNextSet = true;
+        await expectLater(
+          trackingService.incrementTotalRecommendationCount(),
+          throwsStateError,
+        );
+        expect(await trackingService.getTotalRecommendationCount(), equals(0));
+
+        // 서버 시간 조회 + 폴백 setValues가 동시에 실패해도 조회 API가 예외를 던지지 않아야 함
+        trackingService.clearCache();
+        mockStorage.store['usage_data.json:last_reset_date'] = '2026-07-09';
+        UsageTrackingService.mockGetCurrentDate = () async =>
+            throw Exception('server down');
+        UsageTrackingService.mockFallbackNow = () => DateTime(2026, 7, 10, 12);
+        mockStorage.failAllSets = true;
+
+        expect(await trackingService.getReviewCount(), equals(0));
+        expect(await trackingService.hasReachedReviewLimit(), isFalse);
       },
     );
   });

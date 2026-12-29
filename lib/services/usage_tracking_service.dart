@@ -127,18 +127,18 @@ class UsageTrackingService {
           lastResetDateStr.isNotEmpty &&
           serverDateStr.compareTo(lastResetDateStr) <= 0) {
         // 같은 날이거나 과거 날짜이면 초기화하지 않음, 캐시 업데이트 후 리턴
-        if (!isFallback && serverDateStr == lastResetDateStr) {
-          _lastCheckedDate = serverDateStr;
-        }
         if (!isFallback &&
             (lastAccessTimestamp == null ||
                 serverTimestamp > lastAccessTimestamp)) {
-          _cachedLastAccessTimestamp = serverTimestamp;
           await _storageService.setValue(
             _usageDataFile,
             _lastAccessTimestampKey,
             serverTimestamp,
           );
+          _cachedLastAccessTimestamp = serverTimestamp;
+        }
+        if (!isFallback && serverDateStr == lastResetDateStr) {
+          _lastCheckedDate = serverDateStr;
         }
         return;
       }
@@ -159,24 +159,27 @@ class UsageTrackingService {
         return;
       }
 
-      // 새 날이거나 첫 실행이면 모든 카운트 초기화 (단일 일괄 쓰기)
-      _cachedReviewCount = 0;
-      _cachedTotalRecommendationCount = 0;
-      _cachedLastResetDate = serverDateStr;
+      // 새 날이거나 첫 실행이면 모든 카운트 초기화 (디스크 저장 성공 이후에만 메모리 캐시 갱신)
+      final shouldUpdateAccessTs =
+          !isFallback || (lastAccessTimestamp ?? 0) == 0;
       final updates = <String, dynamic>{
         _reviewCountKey: 0,
         _totalRecommendationCountKey: 0,
         _lastResetDateKey: serverDateStr,
+        if (shouldUpdateAccessTs) _lastAccessTimestampKey: serverTimestamp,
       };
-      if (!isFallback || (lastAccessTimestamp ?? 0) == 0) {
+
+      await _storageService.setValues(_usageDataFile, updates);
+
+      _cachedReviewCount = 0;
+      _cachedTotalRecommendationCount = 0;
+      _cachedLastResetDate = serverDateStr;
+      if (shouldUpdateAccessTs) {
         _cachedLastAccessTimestamp = serverTimestamp;
-        updates[_lastAccessTimestampKey] = serverTimestamp;
       }
       if (!isFallback) {
         _lastCheckedDate = serverDateStr;
       }
-
-      await _storageService.setValues(_usageDataFile, updates);
 
       LoggerService.d(
         'Usage counts reset for new day: ${serverDate.toIso8601String()}',
@@ -184,56 +187,64 @@ class UsageTrackingService {
     } catch (e) {
       LoggerService.e('Error in _resetCountsIfNewDay: $e');
       // 에러 발생 시 로컬 시간(KST)으로 안전 폴백 (실패한 mockGetCurrentDate 재호출 금지)
-      final koreaNow =
-          mockFallbackNow?.call() ??
-          DateTime.now().toUtc().add(const Duration(hours: 9));
-      final fallbackDate = DateTime.utc(
-        koreaNow.year,
-        koreaNow.month,
-        koreaNow.day,
-      );
-      final nowDateStr = fallbackDate.toIso8601String().substring(0, 10);
-      final nowTimestamp = fallbackDate.millisecondsSinceEpoch;
+      try {
+        final koreaNow =
+            mockFallbackNow?.call() ??
+            DateTime.now().toUtc().add(const Duration(hours: 9));
+        final fallbackDate = DateTime.utc(
+          koreaNow.year,
+          koreaNow.month,
+          koreaNow.day,
+        );
+        final nowDateStr = fallbackDate.toIso8601String().substring(0, 10);
+        final nowTimestamp = fallbackDate.millisecondsSinceEpoch;
 
-      await _ensureCached();
-      final lastAccessTimestamp = _cachedLastAccessTimestamp;
-      if (lastAccessTimestamp != null &&
-          lastAccessTimestamp > 0 &&
-          nowTimestamp < lastAccessTimestamp) {
-        return;
+        await _ensureCached();
+        final lastAccessTimestamp = _cachedLastAccessTimestamp;
+        if (lastAccessTimestamp != null &&
+            lastAccessTimestamp > 0 &&
+            nowTimestamp < lastAccessTimestamp) {
+          return;
+        }
+        final lastResetDateStr = _cachedLastResetDate;
+
+        if (lastResetDateStr != null &&
+            lastResetDateStr.isNotEmpty &&
+            nowDateStr.compareTo(lastResetDateStr) <= 0) {
+          return;
+        }
+
+        final isQuotaExhausted =
+            (_cachedReviewCount ?? 0) >= _maxReviewsPerDay ||
+            (_cachedTotalRecommendationCount ?? 0) >=
+                _maxTotalRecommendationsPerDay;
+        if (lastResetDateStr != null &&
+            lastResetDateStr.isNotEmpty &&
+            isQuotaExhausted) {
+          return;
+        }
+
+        final shouldInitAccessTs = (lastAccessTimestamp ?? 0) == 0;
+        final updates = <String, dynamic>{
+          _reviewCountKey: 0,
+          _totalRecommendationCountKey: 0,
+          _lastResetDateKey: nowDateStr,
+          if (shouldInitAccessTs) _lastAccessTimestampKey: nowTimestamp,
+        };
+
+        await _storageService.setValues(_usageDataFile, updates);
+
+        _cachedReviewCount = 0;
+        _cachedTotalRecommendationCount = 0;
+        _cachedLastResetDate = nowDateStr;
+        if (shouldInitAccessTs) {
+          _cachedLastAccessTimestamp = nowTimestamp;
+        }
+      } catch (fallbackError) {
+        LoggerService.e(
+          'Error in _resetCountsIfNewDay fallback: $fallbackError',
+        );
       }
-      final lastResetDateStr = _cachedLastResetDate;
-
-      if (lastResetDateStr != null &&
-          lastResetDateStr.isNotEmpty &&
-          nowDateStr.compareTo(lastResetDateStr) <= 0) {
-        return;
-      }
-
-      final isQuotaExhausted =
-          (_cachedReviewCount ?? 0) >= _maxReviewsPerDay ||
-          (_cachedTotalRecommendationCount ?? 0) >=
-              _maxTotalRecommendationsPerDay;
-      if (lastResetDateStr != null &&
-          lastResetDateStr.isNotEmpty &&
-          isQuotaExhausted) {
-        return;
-      }
-
-      _cachedReviewCount = 0;
-      _cachedTotalRecommendationCount = 0;
-      _cachedLastResetDate = nowDateStr;
-      final updates = <String, dynamic>{
-        _reviewCountKey: 0,
-        _totalRecommendationCountKey: 0,
-        _lastResetDateKey: nowDateStr,
-      };
-      if ((lastAccessTimestamp ?? 0) == 0) {
-        _cachedLastAccessTimestamp = nowTimestamp;
-        updates[_lastAccessTimestampKey] = nowTimestamp;
-      }
-
-      await _storageService.setValues(_usageDataFile, updates);
     }
   }
 
@@ -244,12 +255,12 @@ class UsageTrackingService {
 
     if (currentCount < _maxReviewsPerDay) {
       final nextCount = currentCount + 1;
-      _cachedReviewCount = nextCount;
       await _storageService.setValue(
         _usageDataFile,
         _reviewCountKey,
         nextCount,
       );
+      _cachedReviewCount = nextCount;
       return true;
     }
     return false;
@@ -262,12 +273,12 @@ class UsageTrackingService {
 
     if (currentCount < _maxTotalRecommendationsPerDay) {
       final nextCount = currentCount + 1;
-      _cachedTotalRecommendationCount = nextCount;
       await _storageService.setValue(
         _usageDataFile,
         _totalRecommendationCountKey,
         nextCount,
       );
+      _cachedTotalRecommendationCount = nextCount;
       return true;
     }
     return false;
