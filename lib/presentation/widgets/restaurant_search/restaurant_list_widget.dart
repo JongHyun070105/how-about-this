@@ -122,12 +122,12 @@ class _RestaurantCard extends StatelessWidget {
         Row(
           children: [
             if (restaurant.distanceFormatted.isNotEmpty) ...[
-              const Icon(Icons.location_on, size: 16, color: Colors.grey),
+              Icon(Icons.location_on, size: 16, color: secondaryColor),
               const SizedBox(width: 4),
               Text(
                 restaurant.distanceFormatted,
-                style: const TextStyle(
-                  color: Colors.grey,
+                style: TextStyle(
+                  color: secondaryColor,
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
                 ),

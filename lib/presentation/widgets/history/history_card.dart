@@ -71,7 +71,9 @@ class HistoryCard extends ConsumerWidget {
                       Theme.of(
                         context,
                       ).colorScheme.secondary.withValues(alpha: 0.1),
-                      Theme.of(context).colorScheme.secondary,
+                      Theme.of(context).brightness == Brightness.dark
+                          ? Theme.of(context).colorScheme.secondary
+                          : Colors.blue.shade800,
                       screenWidth,
                     ),
                 ],
@@ -130,12 +132,16 @@ class HistoryCard extends ConsumerWidget {
                   Row(
                     children: [
                       IconButton(
+                        tooltip: '리뷰 삭제',
                         icon: Icon(
                           Icons.delete_outline,
                           color: Theme.of(context).colorScheme.error,
                           size: screenWidth * 0.05,
                         ),
                         onPressed: () {
+                          final historyNotifier = ref.read(
+                            reviewHistoryProvider.notifier,
+                          );
                           showCupertinoDialog(
                             context: context,
                             builder: (BuildContext ctx) {
@@ -163,9 +169,9 @@ class HistoryCard extends ConsumerWidget {
                                   ),
                                   CupertinoDialogAction(
                                     onPressed: () {
-                                      ref
-                                          .read(reviewHistoryProvider.notifier)
-                                          .deleteReview(entry.createdAt);
+                                      historyNotifier.deleteReview(
+                                        entry.createdAt,
+                                      );
                                       Navigator.of(ctx).pop();
                                     },
                                     isDestructiveAction: true,
@@ -181,6 +187,7 @@ class HistoryCard extends ConsumerWidget {
                         },
                       ),
                       IconButton(
+                        tooltip: '리뷰 복사',
                         icon: Icon(
                           Icons.copy,
                           color: Theme.of(context).colorScheme.secondary,
