@@ -130,32 +130,35 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
           context: context,
           barrierDismissible: false,
           builder: (BuildContext context) {
-            return CupertinoAlertDialog(
-              title: const Text(
-                '네트워크 연결 오류',
-                style: TextStyle(
-                  fontFamily: 'SCDream',
-                  fontWeight: FontWeight.bold,
+            return PopScope(
+              canPop: false,
+              child: CupertinoAlertDialog(
+                title: const Text(
+                  '네트워크 연결 오류',
+                  style: TextStyle(
+                    fontFamily: 'SCDream',
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
+                content: const Padding(
+                  padding: EdgeInsets.only(top: 12.0),
+                  child: Text(
+                    '인터넷 연결을 확인해주세요.',
+                    style: TextStyle(fontFamily: 'SCDream', fontSize: 16),
+                  ),
+                ),
+                actions: [
+                  CupertinoDialogAction(
+                    child: const Text('앱 종료'),
+                    onPressed: () => Navigator.of(context).pop(false),
+                  ),
+                  CupertinoDialogAction(
+                    isDefaultAction: true,
+                    child: const Text('재시도'),
+                    onPressed: () => Navigator.of(context).pop(true),
+                  ),
+                ],
               ),
-              content: const Padding(
-                padding: EdgeInsets.only(top: 12.0),
-                child: Text(
-                  '인터넷 연결을 확인해주세요.',
-                  style: TextStyle(fontFamily: 'SCDream', fontSize: 16),
-                ),
-              ),
-              actions: [
-                CupertinoDialogAction(
-                  child: const Text('앱 종료'),
-                  onPressed: () => Navigator.of(context).pop(false),
-                ),
-                CupertinoDialogAction(
-                  isDefaultAction: true,
-                  child: const Text('재시도'),
-                  onPressed: () => Navigator.of(context).pop(true),
-                ),
-              ],
             );
           },
         ) ??
@@ -181,38 +184,41 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         context: context,
         barrierDismissible: false,
         builder: (BuildContext dialogContext) {
-          return CupertinoAlertDialog(
-            title: const Text(
-              '초기화 오류',
-              style: TextStyle(
-                fontFamily: 'SCDream',
-                fontWeight: FontWeight.bold,
+          return PopScope(
+            canPop: false,
+            child: CupertinoAlertDialog(
+              title: const Text(
+                '초기화 오류',
+                style: TextStyle(
+                  fontFamily: 'SCDream',
+                  fontWeight: FontWeight.bold,
+                ),
               ),
+              content: const Padding(
+                padding: EdgeInsets.only(top: 12.0),
+                child: Text(
+                  '앱을 시작하는 중 문제가 발생했습니다.\n다시 시도해주세요.',
+                  style: TextStyle(fontFamily: 'SCDream', fontSize: 16),
+                ),
+              ),
+              actions: [
+                CupertinoDialogAction(
+                  child: const Text('앱 종료'),
+                  onPressed: () {
+                    Navigator.of(dialogContext).pop();
+                    unawaited(SystemNavigator.pop());
+                  },
+                ),
+                CupertinoDialogAction(
+                  isDefaultAction: true,
+                  child: const Text('다시 시도'),
+                  onPressed: () {
+                    Navigator.of(dialogContext).pop();
+                    unawaited(_initializeApp());
+                  },
+                ),
+              ],
             ),
-            content: const Padding(
-              padding: EdgeInsets.only(top: 12.0),
-              child: Text(
-                '앱을 시작하는 중 문제가 발생했습니다.\n다시 시도해주세요.',
-                style: TextStyle(fontFamily: 'SCDream', fontSize: 16),
-              ),
-            ),
-            actions: [
-              CupertinoDialogAction(
-                child: const Text('앱 종료'),
-                onPressed: () {
-                  Navigator.of(dialogContext).pop();
-                  unawaited(SystemNavigator.pop());
-                },
-              ),
-              CupertinoDialogAction(
-                isDefaultAction: true,
-                child: const Text('다시 시도'),
-                onPressed: () {
-                  Navigator.of(dialogContext).pop();
-                  unawaited(_initializeApp());
-                },
-              ),
-            ],
           );
         },
       ),

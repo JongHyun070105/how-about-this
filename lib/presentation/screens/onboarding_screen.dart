@@ -136,9 +136,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                   ),
                   const SizedBox(height: 32),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 56,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: double.infinity,
+                      minHeight: 56,
+                    ),
                     child: ElevatedButton(
                       onPressed: _isCompleting
                           ? null
@@ -195,36 +197,48 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     required Color primaryColor,
     required Color secondaryColor,
   }) {
-    return Padding(
-      padding: const EdgeInsets.all(40.0),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(data.icon, size: 120, color: primaryColor),
-          const SizedBox(height: 64),
-          Text(
-            data.title,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: primaryColor,
-              fontFamily: 'SCDream',
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(40.0),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: (constraints.maxHeight - 80.0).clamp(
+                0.0,
+                double.infinity,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(data.icon, size: 120, color: primaryColor),
+                const SizedBox(height: 64),
+                Text(
+                  data.title,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: primaryColor,
+                    fontFamily: 'SCDream',
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  data.description,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: secondaryColor,
+                    height: 1.5,
+                    fontFamily: 'SCDream',
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 24),
-          Text(
-            data.description,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 16,
-              color: secondaryColor,
-              height: 1.5,
-              fontFamily: 'SCDream',
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

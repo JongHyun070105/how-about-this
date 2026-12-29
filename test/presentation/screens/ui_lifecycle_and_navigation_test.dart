@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:review_ai/core/splash_helper.dart';
 import 'package:review_ai/data/models/location_models.dart';
 import 'package:review_ai/presentation/providers/location_providers.dart';
 import 'package:review_ai/presentation/providers/review_provider.dart';
 import 'package:review_ai/presentation/screens/onboarding_screen.dart';
 import 'package:review_ai/presentation/screens/restaurant_search_screen.dart';
 import 'package:review_ai/presentation/screens/review_selection_screen.dart';
+import 'package:review_ai/presentation/screens/security_block_screen.dart';
+import 'package:review_ai/presentation/screens/splash_screen.dart';
 import 'package:review_ai/presentation/widgets/review_selection/edit_review_dialog.dart';
 import 'package:review_ai/services/kakao_api_service.dart';
 import 'package:review_ai/services/location_service.dart';
@@ -118,6 +121,73 @@ void main() {
       expect(scaffold.backgroundColor, lightTheme.scaffoldBackgroundColor);
       expect(find.text('AI 리뷰 작성 가이드'), findsOneWidget);
     });
+
+    testWidgets(
+      'OnboardingScreen and SecurityBlockScreen render without overflow on compact screens with large font',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: Size(320, 568),
+                textScaler: TextScaler.linear(1.8),
+              ),
+              child: OnboardingScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('다음'), findsOneWidget);
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: Size(320, 568),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: SecurityBlockScreen(
+                message: '보안상의 이유로 앱을 실행할 수 없습니다. 공식 스토어에서 다시 설치해주세요.',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final button = tester.widget<ElevatedButton>(
+          find.byType(ElevatedButton),
+        );
+        expect(button.style?.backgroundColor?.resolve({}), Colors.red.shade700);
+      },
+    );
+
+    testWidgets(
+      'SplashScreen connection error dialog blocks Android back dismissal via PopScope',
+      (tester) async {
+        SplashHelper.mockCheckInternetConnectivity = () async => false;
+        addTearDown(() => SplashHelper.mockCheckInternetConnectivity = null);
+
+        await tester.pumpWidget(
+          const ProviderScope(child: MaterialApp(home: SplashScreen())),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.text('네트워크 연결 오류'), findsOneWidget);
+
+        // Simulated system back press must NOT dismiss the modal error dialog
+        final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+        await navigator.maybePop();
+        await tester.pump();
+        expect(find.text('네트워크 연결 오류'), findsOneWidget);
+
+        // Explicit exit button still dismisses cleanly
+        await tester.tap(find.text('앱 종료'));
+        await tester.pump();
+      },
+    );
   });
 
   group('ReviewSelectionScreen back navigation', () {
