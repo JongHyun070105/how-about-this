@@ -43,8 +43,8 @@ class MockFlutterLocalNotificationsPlugin extends Mock
   Set<int> failScheduleIds = {};
 
   @override
-  Future<bool?> initialize(
-    InitializationSettings initializationSettings, {
+  Future<bool?> initialize({
+    required InitializationSettings settings,
     onDidReceiveNotificationResponse,
     onDidReceiveBackgroundNotificationResponse,
   }) async {
@@ -53,7 +53,7 @@ class MockFlutterLocalNotificationsPlugin extends Mock
   }
 
   @override
-  Future<void> cancel(int id, {String? tag}) async {
+  Future<void> cancel({required int id, String? tag}) async {
     cancelCalls++;
     cancelledIds.add(id);
   }
@@ -66,12 +66,12 @@ class MockFlutterLocalNotificationsPlugin extends Mock
   }
 
   @override
-  Future<void> zonedSchedule(
-    int id,
+  Future<void> zonedSchedule({
+    required int id,
     String? title,
     String? body,
-    tz.TZDateTime scheduledDate,
-    NotificationDetails notificationDetails, {
+    required tz.TZDateTime scheduledDate,
+    required NotificationDetails notificationDetails,
     required AndroidScheduleMode androidScheduleMode,
     DateTimeComponents? matchDateTimeComponents,
     String? payload,

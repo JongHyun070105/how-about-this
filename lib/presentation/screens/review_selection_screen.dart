@@ -198,6 +198,7 @@ class _ReviewSelectionScreenState extends ConsumerState<ReviewSelectionScreen> {
               SizedBox(height: responsive.verticalSpacing() * 2.5),
               ReviewActionButton(
                 isEnabled: selectedReviewIndex != null && !_isSaving,
+                isLoading: _isSaving,
                 responsive: responsive,
                 onPressed: () => _saveSelectedReview(context, responsive),
               ),

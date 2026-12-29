@@ -25,9 +25,12 @@ class ConfigService {
   static const String _cacheKey = 'remote_config_cache';
   static const String _cacheTimeKey = 'remote_config_cache_time';
   static const Duration _cacheExpiry = Duration(hours: 24);
+  static const Duration _failureBackoffDuration = Duration(seconds: 30);
 
   static Map<String, dynamic>? _cachedConfig;
   static int? _cachedConfigTimeMs;
+  static Map<String, dynamic>? _fallbackCachedConfig;
+  static int? _failureBackoffUntilMs;
   static SharedPreferences? _prefs;
   static Future<Map<String, dynamic>>? _inFlightRequest;
   static int _cacheGeneration = 0;
@@ -57,6 +60,20 @@ class ConfigService {
       }
       _cachedConfig = null;
       _cachedConfigTimeMs = null;
+    }
+
+    // 실패 직후 단기 백오프 캐시 확인 (초기 부팅 중 3회 연속 /api/config 타임아웃 방지)
+    final fallbackConfig = _fallbackCachedConfig;
+    final backoffUntil = _failureBackoffUntilMs;
+    if (fallbackConfig != null && backoffUntil != null) {
+      final remaining = backoffUntil - _nowMs();
+      if (remaining > 0 &&
+          remaining <= _failureBackoffDuration.inMilliseconds) {
+        LoggerService.d('Using fallback AdMob config during failure backoff');
+        return Future.value(fallbackConfig);
+      }
+      _fallbackCachedConfig = null;
+      _failureBackoffUntilMs = null;
     }
 
     final existing = _inFlightRequest;
@@ -120,6 +137,8 @@ class ConfigService {
             if (generation == _cacheGeneration) {
               _cachedConfig = config;
               _cachedConfigTimeMs = fetchedAt;
+              _fallbackCachedConfig = null;
+              _failureBackoffUntilMs = null;
             }
           }
           LoggerService.d('AdMob config fetched and cached');
@@ -128,7 +147,7 @@ class ConfigService {
         LoggerService.w(
           'ConfigService fallback: invalid JSON or missing Firebase keys',
         );
-        return _fallbackConfig(prefs);
+        return _recordFallback(_fallbackConfig(prefs), generation);
       }
 
       // 서버가 설정 엔드포인트를 거부하거나 아직 제공하지 않는 경우는
@@ -136,14 +155,14 @@ class ConfigService {
       LoggerService.w(
         'ConfigService fallback: server returned ${response.statusCode}',
       );
-      return _fallbackConfig(prefs);
+      return _recordFallback(_fallbackConfig(prefs), generation);
     } catch (e, stack) {
       LoggerService.e('ConfigService error: $e', e, stack);
 
       // 네트워크/파싱 예외 발생 시 로컬 캐시 사용 (만료되었어도)
       try {
         final prefs = await _getPrefs();
-        return _fallbackConfig(prefs);
+        return _recordFallback(_fallbackConfig(prefs), generation);
       } catch (cacheError, cacheStack) {
         LoggerService.e(
           'ConfigService fallback cache load error: $cacheError',
@@ -152,8 +171,20 @@ class ConfigService {
         );
       }
 
-      return _defaultConfig();
+      return _recordFallback(_defaultConfig(), generation);
     }
+  }
+
+  static Map<String, dynamic> _recordFallback(
+    Map<String, dynamic> fallback,
+    int generation,
+  ) {
+    if (generation == _cacheGeneration) {
+      _fallbackCachedConfig = fallback;
+      _failureBackoffUntilMs =
+          _nowMs() + _failureBackoffDuration.inMilliseconds;
+    }
+    return fallback;
   }
 
   static bool _hasValidFirebaseConfig(Map<String, dynamic> config) {
@@ -265,6 +296,8 @@ class ConfigService {
     _cacheGeneration++;
     _cachedConfig = null;
     _cachedConfigTimeMs = null;
+    _fallbackCachedConfig = null;
+    _failureBackoffUntilMs = null;
     _inFlightRequest = null;
     try {
       final prefs = await _getPrefs();
@@ -282,6 +315,8 @@ class ConfigService {
     _cacheGeneration++;
     _cachedConfig = null;
     _cachedConfigTimeMs = null;
+    _fallbackCachedConfig = null;
+    _failureBackoffUntilMs = null;
     _inFlightRequest = null;
     _prefs = null;
   }

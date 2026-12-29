@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:review_ai/config/theme.dart';
 import 'package:review_ai/data/models/food_category.dart';
+import 'package:review_ai/data/models/food_recommendation.dart';
 import 'package:review_ai/data/models/location_models.dart';
 import 'package:review_ai/presentation/providers/review_provider.dart';
 import 'package:review_ai/presentation/screens/history_screen.dart';
@@ -13,6 +14,7 @@ import 'package:review_ai/presentation/widgets/common/animated_loading_indicator
 import 'package:review_ai/presentation/widgets/common/error_widget.dart';
 import 'package:review_ai/presentation/widgets/common/primary_action_button.dart';
 import 'package:review_ai/presentation/widgets/delivery_app_option_list.dart';
+import 'package:review_ai/presentation/widgets/history/dialogs/food_recommendation_dialog.dart';
 import 'package:review_ai/presentation/widgets/history/dialogs/recommendation_dialog_widgets.dart';
 import 'package:review_ai/presentation/widgets/history/dialogs/user_stats_pages/category_page.dart';
 import 'package:review_ai/presentation/widgets/history/dialogs/user_stats_pages/stats_page.dart';
@@ -26,6 +28,7 @@ import 'package:review_ai/presentation/widgets/review/review_form_widgets.dart';
 import 'package:review_ai/presentation/widgets/review/review_generate_button.dart';
 import 'package:review_ai/presentation/widgets/review_selection/review_card_widget.dart';
 import 'package:review_ai/presentation/widgets/review_selection/review_selection_widgets.dart';
+import 'package:review_ai/presentation/widgets/settings/cache_clear_tile.dart';
 import 'package:review_ai/utils/responsive.dart';
 
 void main() {
@@ -523,6 +526,171 @@ void main() {
               .first,
         );
         expect(selectedStarIcon.color, const Color(0xFFB45309));
+      },
+    );
+
+    testWidgets(
+      'ReviewActionButton, HistoryCard, ReviewCardWidget, FoodRecommendationDialog, CacheClearTile, and RestaurantListWidget meet contrast, target-size, and loading requirements',
+      (tester) async {
+        final lightTheme = AppTheme.light();
+        final entry = ReviewHistoryEntry(
+          foodName: '김치찌개',
+          category: '한식',
+          deliveryRating: 5,
+          tasteRating: 5,
+          portionRating: 5,
+          priceRating: 5,
+          reviewStyle: '간결하게',
+          generatedReviews: const ['정말 맛있어요!'],
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: lightTheme,
+              home: MediaQuery(
+                data: const MediaQueryData(
+                  size: Size(360, 640),
+                  textScaler: TextScaler.linear(1.8),
+                ),
+                child: Scaffold(
+                  body: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        Builder(
+                          builder: (context) => Column(
+                            children: [
+                              ReviewActionButton(
+                                isEnabled: false,
+                                responsive: Responsive(context),
+                                onPressed: () {},
+                              ),
+                              ReviewActionButton(
+                                isEnabled: true,
+                                isLoading: true,
+                                responsive: Responsive(context),
+                                onPressed: () {},
+                              ),
+                              SizedBox(
+                                height: 220,
+                                child: ReviewCardWidget(
+                                  review: '매콤하고 맛있습니다.',
+                                  isSelected: true,
+                                  responsive: Responsive(context),
+                                  textTheme: Theme.of(context).textTheme,
+                                  onTap: () {},
+                                  onEdit: () {},
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        HistoryCard(entry: entry),
+                        CacheClearTile(
+                          cacheSize: '1.2 MB',
+                          onClearPressed: () {},
+                        ),
+                        SizedBox(
+                          height: 180,
+                          child: RestaurantListWidget(
+                            restaurants: const [
+                              KakaoPlace(
+                                id: '1',
+                                placeName: '강남 김치찌개',
+                                categoryName: '음식점 > 한식',
+                                phone: '02-123-4567',
+                                addressName: '서울시 강남구',
+                                x: '127.0',
+                                y: '37.5',
+                                distance: '150',
+                              ),
+                            ],
+                            foodName: '김치찌개',
+                            category: '한식',
+                            onTapRestaurant: (_) {},
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+
+        // ReviewActionButton opaque disabled contrast & loading spinner
+        final actionButtons = tester
+            .widgetList<ElevatedButton>(find.byType(ElevatedButton))
+            .toList();
+        expect(
+          actionButtons[0].style?.backgroundColor?.resolve({
+            WidgetState.disabled,
+          }),
+          Colors.grey.shade700,
+        );
+        expect(
+          actionButtons[0].style?.foregroundColor?.resolve({
+            WidgetState.disabled,
+          }),
+          Colors.white,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(ReviewActionButton),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        // HistoryCard light-mode style chip contrast & tooltips
+        expect(
+          tester.widget<Text>(find.text('간결하게')).style?.color,
+          Colors.blue.shade800,
+        );
+        expect(find.byTooltip('리뷰 삭제'), findsOneWidget);
+        expect(find.byTooltip('리뷰 복사'), findsOneWidget);
+
+        // ReviewCardWidget >= 48x48 edit button & tooltip
+        final editButtonFinder = find.byTooltip('리뷰 수정');
+        expect(editButtonFinder, findsOneWidget);
+        final editSize = tester.getSize(editButtonFinder);
+        expect(editSize.width, greaterThanOrEqualTo(48));
+        expect(editSize.height, greaterThanOrEqualTo(48));
+
+        // CacheClearTile light-mode red.shade700 foreground
+        final clearBtn = tester.widget<TextButton>(find.byType(TextButton));
+        expect(
+          clearBtn.style?.foregroundColor?.resolve({}),
+          Colors.red.shade700,
+        );
+
+        // RestaurantListWidget distance text does not use hardcoded Colors.grey
+        final distanceText = tester.widget<Text>(find.text('150m'));
+        expect(distanceText.style?.color, isNot(Colors.grey));
+
+        // FoodRecommendationDialog close button >= 48x48 with tooltip
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: FoodRecommendationDialog(
+                category: '한식',
+                recommended: FoodRecommendation(name: '김치찌개'),
+                foods: [FoodRecommendation(name: '김치찌개')],
+                color: Color(0xFFFFE0B2),
+                reason: '따끈한 국물이 좋아요',
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        final closeFinder = find.byTooltip('닫기');
+        expect(closeFinder, findsOneWidget);
+        final closeSize = tester.getSize(closeFinder);
+        expect(closeSize.width, greaterThanOrEqualTo(48));
+        expect(closeSize.height, greaterThanOrEqualTo(48));
       },
     );
   });

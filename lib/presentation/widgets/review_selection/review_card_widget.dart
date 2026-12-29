@@ -92,32 +92,27 @@ class ReviewCardWidget extends StatelessWidget {
   }
 
   Widget _buildEditButton(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(responsive.isTablet ? 8.0 : 6.0),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey.withAlpha((0.2 * 255).round()),
-            blurRadius: 2.0,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(responsive.isTablet ? 8.0 : 6.0),
-        child: InkWell(
-          onTap: onEdit,
+    return IconButton(
+      onPressed: onEdit,
+      tooltip: '리뷰 수정',
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      icon: Container(
+        padding: EdgeInsets.all(responsive.isTablet ? 8.0 : 6.0),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(responsive.isTablet ? 8.0 : 6.0),
-          child: Padding(
-            padding: EdgeInsets.all(responsive.isTablet ? 8.0 : 6.0),
-            child: Icon(
-              Icons.edit,
-              size: responsive.iconSize() * 0.7,
-              color: Theme.of(context).iconTheme.color ?? Colors.grey.shade700,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.grey.withAlpha((0.2 * 255).round()),
+              blurRadius: 2.0,
+              offset: const Offset(0, 1),
             ),
-          ),
+          ],
+        ),
+        child: Icon(
+          Icons.edit,
+          size: responsive.iconSize() * 0.7,
+          color: Theme.of(context).iconTheme.color ?? Colors.grey.shade700,
         ),
       ),
     );
@@ -125,28 +120,33 @@ class ReviewCardWidget extends StatelessWidget {
 
   Widget _buildContentArea(BuildContext context) {
     return Expanded(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.only(
-            bottomLeft: Radius.circular(responsive.isTablet ? 16.0 : 12.0),
-            bottomRight: Radius.circular(responsive.isTablet ? 16.0 : 12.0),
-          ),
-          child: Container(
-            width: double.infinity,
-            padding: EdgeInsets.all(responsive.horizontalPadding() * 0.6),
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Text(
-                review,
-                style: textTheme.bodyMedium?.copyWith(
-                  fontFamily: 'Do Hyeon',
-                  fontSize: responsive.bodyFontSize(),
-                  color: Theme.of(context).textTheme.bodyMedium?.color,
-                  height: 1.5,
+      child: Semantics(
+        button: true,
+        selected: isSelected,
+        label: isSelected ? '선택된 리뷰' : '리뷰 선택',
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.only(
+              bottomLeft: Radius.circular(responsive.isTablet ? 16.0 : 12.0),
+              bottomRight: Radius.circular(responsive.isTablet ? 16.0 : 12.0),
+            ),
+            child: Container(
+              width: double.infinity,
+              padding: EdgeInsets.all(responsive.horizontalPadding() * 0.6),
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Text(
+                  review,
+                  style: textTheme.bodyMedium?.copyWith(
+                    fontFamily: 'Do Hyeon',
+                    fontSize: responsive.bodyFontSize(),
+                    color: Theme.of(context).textTheme.bodyMedium?.color,
+                    height: 1.5,
+                  ),
+                  textAlign: TextAlign.left,
                 ),
-                textAlign: TextAlign.left,
               ),
             ),
           ),

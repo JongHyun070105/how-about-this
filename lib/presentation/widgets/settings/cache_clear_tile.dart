@@ -58,7 +58,9 @@ class CacheClearTile extends StatelessWidget {
           TextButton(
             onPressed: onClearPressed,
             style: TextButton.styleFrom(
-              foregroundColor: Colors.redAccent,
+              foregroundColor: Theme.of(context).brightness == Brightness.dark
+                  ? Colors.redAccent
+                  : Colors.red.shade700,
               padding: const EdgeInsets.symmetric(horizontal: 16),
             ),
             child: const Text(

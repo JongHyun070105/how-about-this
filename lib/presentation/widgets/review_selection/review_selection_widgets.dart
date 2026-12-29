@@ -59,12 +59,14 @@ class ReviewPageIndicator extends StatelessWidget {
 /// 리뷰 선택 저장 버튼 위젯
 class ReviewActionButton extends StatelessWidget {
   final bool isEnabled;
+  final bool isLoading;
   final Responsive responsive;
   final VoidCallback onPressed;
 
   const ReviewActionButton({
     super.key,
     required this.isEnabled,
+    this.isLoading = false,
     required this.responsive,
     required this.onPressed,
   });
@@ -72,75 +74,93 @@ class ReviewActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final backgroundColor = isEnabled
+    final isDark = theme.brightness == Brightness.dark;
+    final disabledBackgroundColor = isDark
+        ? Colors.grey.shade800
+        : Colors.grey.shade700;
+    final effectiveEnabled = isEnabled && !isLoading;
+    final backgroundColor = effectiveEnabled
         ? theme.primaryColor
-        : theme.disabledColor;
-    final foregroundColor = isEnabled
+        : disabledBackgroundColor;
+    final foregroundColor = effectiveEnabled
         ? theme.colorScheme.onPrimary
-        : (ThemeData.estimateBrightnessForColor(backgroundColor) ==
-                  Brightness.dark
-              ? Colors.white
-              : Colors.black87);
+        : Colors.white;
 
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: responsive.horizontalPadding() * 0.8,
       ),
-      child: Container(
-        width: double.infinity,
-        height: responsive.buttonHeight(),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(
-            responsive.isTablet ? 24.0 : 20.0,
-          ),
-          boxShadow: isEnabled
-              ? [
-                  BoxShadow(
-                    color: theme.primaryColor.withAlpha((0.3 * 255).round()),
-                    blurRadius: responsive.isTablet ? 12.0 : 8.0,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
-              : null,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: double.infinity,
+          minHeight: responsive.buttonHeight(),
         ),
-        child: Semantics(
-          label: isEnabled
-              ? '선택한 리뷰를 클립보드에 복사하고 히스토리에 저장하기'
-              : '리뷰를 먼저 선택해야 저장할 수 있습니다',
-          button: true,
-          enabled: isEnabled,
-          child: ElevatedButton(
-            onPressed: isEnabled ? onPressed : null,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: backgroundColor,
-              foregroundColor: foregroundColor,
-              disabledBackgroundColor: theme.disabledColor,
-              disabledForegroundColor: foregroundColor,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(
-                  responsive.isTablet ? 24.0 : 20.0,
-                ),
-              ),
-              padding: EdgeInsets.symmetric(
-                vertical: responsive.verticalSpacing() * 0.8,
-              ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(
+              responsive.isTablet ? 24.0 : 20.0,
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Flexible(
-                  child: Text(
-                    isEnabled ? '선택한 리뷰 저장' : '리뷰를 선택하세요',
-                    style: TextStyle(
-                      fontFamily: 'Do Hyeon',
-                      fontSize: responsive.buttonFontSize(),
-                      fontWeight: FontWeight.bold,
+            boxShadow: effectiveEnabled
+                ? [
+                    BoxShadow(
+                      color: theme.primaryColor.withAlpha((0.3 * 255).round()),
+                      blurRadius: responsive.isTablet ? 12.0 : 8.0,
+                      offset: const Offset(0, 4),
                     ),
-                    textAlign: TextAlign.center,
+                  ]
+                : null,
+          ),
+          child: Semantics(
+            label: isLoading
+                ? '리뷰를 저장하는 중입니다'
+                : (effectiveEnabled
+                      ? '선택한 리뷰를 클립보드에 복사하고 히스토리에 저장하기'
+                      : '리뷰를 먼저 선택해야 저장할 수 있습니다'),
+            button: true,
+            enabled: effectiveEnabled,
+            child: ElevatedButton(
+              onPressed: effectiveEnabled ? onPressed : null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: backgroundColor,
+                foregroundColor: foregroundColor,
+                disabledBackgroundColor: disabledBackgroundColor,
+                disabledForegroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(
+                    responsive.isTablet ? 24.0 : 20.0,
                   ),
                 ),
-              ],
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16.0,
+                  vertical: 12.0,
+                ),
+              ),
+              child: isLoading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            effectiveEnabled ? '선택한 리뷰 저장' : '리뷰를 선택하세요',
+                            style: TextStyle(
+                              fontFamily: 'Do Hyeon',
+                              fontSize: responsive.buttonFontSize(),
+                              fontWeight: FontWeight.bold,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ],
+                    ),
             ),
           ),
         ),

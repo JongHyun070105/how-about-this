@@ -324,6 +324,40 @@ void main() {
         expect(prefs.getString('remote_config_cache'), isNull);
       },
     );
+
+    test('서버 실패 후 30초 백오프 동안 연속 조회가 중복 HTTP 요청을 발생시키지 않고 만료 후 재시도한다', () async {
+      SharedPreferences.setMockInitialValues({});
+      await ConfigService.clearCache();
+      var nowMs = 1_700_000_000_000;
+      ConfigService.mockTimeMs = nowMs;
+
+      var apiCalls = 0;
+      ConfigService.mockClient = MockClient((request) async {
+        apiCalls++;
+        if (apiCalls == 1) {
+          return http.Response('Service Unavailable', 503);
+        }
+        return http.Response(jsonEncode(mockServerResponse), 200);
+      });
+
+      // 초기 부팅 연속 3회 호출(getAdMobConfig + android + ios)이 단일 실패 요청으로 백오프되어야 함
+      await ConfigService.getAdMobConfig();
+      expect(
+        await ConfigService.getFirebaseApiKey(platform: 'android'),
+        isNull,
+      );
+      expect(await ConfigService.getFirebaseApiKey(platform: 'ios'), isNull);
+      expect(apiCalls, 1);
+
+      // 31초 경과 후 재조회 시 서버로 다시 요청하고 정상 캐싱되어야 함
+      nowMs += const Duration(seconds: 31).inMilliseconds;
+      ConfigService.mockTimeMs = nowMs;
+      expect(
+        await ConfigService.getFirebaseApiKey(platform: 'android'),
+        equals('android_firebase_key'),
+      );
+      expect(apiCalls, 2);
+    });
   });
 
   group('ConfigService - 개별 플랫폼 파라미터 파싱 검증 테스트', () {

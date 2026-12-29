@@ -137,10 +137,10 @@ class _FoodRecommendationDialogState
                 ),
               ),
               IconButton(
+                tooltip: '닫기',
                 icon: const Icon(Icons.close),
                 iconSize: sw * 0.06,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ],

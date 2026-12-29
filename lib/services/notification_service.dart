@@ -133,7 +133,7 @@ class NotificationService {
     );
 
     await _notifications.initialize(
-      initSettings,
+      settings: initSettings,
       onDidReceiveNotificationResponse: _onNotificationTapped,
     );
 
@@ -220,7 +220,7 @@ class NotificationService {
         if (enabled) {
           await _scheduleLunchNotification();
         } else {
-          await _notifications.cancel(_lunchNotificationId);
+          await _notifications.cancel(id: _lunchNotificationId);
         }
 
         final prefs = await _getPrefs();
@@ -234,7 +234,7 @@ class NotificationService {
         if (enabled) {
           await _scheduleDinnerNotification();
         } else {
-          await _notifications.cancel(_dinnerNotificationId);
+          await _notifications.cancel(id: _dinnerNotificationId);
         }
 
         final prefs = await _getPrefs();
@@ -313,11 +313,11 @@ class NotificationService {
     final scheduledDate = _nextInstanceOfTime(hour, minute);
 
     await _notifications.zonedSchedule(
-      id,
-      title,
-      body,
-      scheduledDate,
-      details,
+      id: id,
+      title: title,
+      body: body,
+      scheduledDate: scheduledDate,
+      notificationDetails: details,
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       matchDateTimeComponents: DateTimeComponents.time, // 매일 반복
     );
