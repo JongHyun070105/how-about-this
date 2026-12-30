@@ -2,14 +2,14 @@
   "repository": "JongHyun070105/how-about-this",
   "title": "how-about-this",
   "stars": 3,
-  "commits30d": 108,
+  "commits30d": 110,
   "mergedPullRequests30d": 0,
   "closedIssues30d": 0,
   "reviews30d": 4,
   "contributors": [
     {
       "login": "JongHyun070105",
-      "contributions": 503,
+      "contributions": 505,
       "recentCommits": 0,
       "pullRequests": 0,
       "reviews": 0
@@ -39,36 +39,36 @@
   "languages": [
     {
       "name": "Dart",
-      "bytes": 1114095,
-      "share": 0.8924690526295552
+      "bytes": 1131961,
+      "share": 0.8939863133245669
     },
     {
       "name": "JavaScript",
       "bytes": 129910,
-      "share": 0.1040671169219012
+      "share": 0.10259873084319555
     },
     {
       "name": "Ruby",
       "bytes": 1853,
-      "share": 0.001484384324965614
+      "share": 0.0014634396755634005
     },
     {
       "name": "HTML",
       "bytes": 1216,
-      "share": 0.0009741021797939485
+      "share": 0.000960357606845707
     }
   ],
   "latestRelease": {
     "tagName": "v1.16.0",
     "publishedAt": "2026-12-22T12:31:42Z"
   },
-  "lastCommitAt": "2026-12-29T09:58:49Z",
+  "lastCommitAt": "2026-12-30T09:32:45Z",
   "ci": {
     "workflow": "cicd.yml",
     "status": "completed",
     "conclusion": "success"
   },
-  "generatedAt": "2026-12-29T10:50:08.976Z",
+  "generatedAt": "2026-12-30T10:37:59.996Z",
   "configuration": {
     "themes": [
       "coral-day",
