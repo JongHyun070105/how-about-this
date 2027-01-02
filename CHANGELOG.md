@@ -1,5 +1,54 @@
 # Changelog
 
+## [1.16.1](https://github.com/JongHyun070105/how-about-this/compare/v1.16.0...v1.16.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **a11y:** improve contrast, large-font safety, button semantics, and input selection ([6f1d03c](https://github.com/JongHyun070105/how-about-this/commit/6f1d03c324d97530cddb29abb27e9875030e6984))
+* **a11y:** improve ReviewActionButton/HistoryCard/CacheClearTile/RestaurantList contrast, touch targets, and dialog ref safety ([b851357](https://github.com/JongHyun070105/how-about-this/commit/b8513579faf011d5758caba5754e2ea21bbb579a))
+* **android,ui:** bump google-services to 4.4.2 for Crashlytics v3 and preserve ChoiceChip semantics ([c683feb](https://github.com/JongHyun070105/how-about-this/commit/c683feb05c37e118e6da7be1492ce12ea42e125a))
+* **android:** keep ic_stat_notification drawable from release resource shrinking ([5f0fdf3](https://github.com/JongHyun070105/how-about-this/commit/5f0fdf305197e55a71133c2e8fcc0d05fc437070))
+* **app:** harden in-app update, NotificationService init, SettingsSheet, HistoryScreen, and FoodInsight payload ([6e09d43](https://github.com/JongHyun070105/how-about-this/commit/6e09d4377a8a7fd2bd3391eea5647b03ddf37523))
+* **auth:** clear in-flight request on token invalidation, preserve AuthException errors, and guard missing image files ([58cffa1](https://github.com/JongHyun070105/how-about-this/commit/58cffa1a960988cf04c6f887265bf8ba9ef86eae))
+* **auth:** harden AuthService refresh races and transient errors, bound AppAttestation timeouts, and validate ConfigService Firebase keys ([1e5e552](https://github.com/JongHyun070105/how-about-this/commit/1e5e55216ca415cb2296b24c48b44018d618f302))
+* **ci:** resolve npm audit vulnerabilities in ci-tools (tar ^8.2.3) ([5777a00](https://github.com/JongHyun070105/how-about-this/commit/5777a006666ff9540954a5517fe0329a5a2e9cdc))
+* **ci:** update glob override and resolve ci-tools npm audit vulnerabilities ([4440a49](https://github.com/JongHyun070105/how-about-this/commit/4440a49d83c28957b4bd312a04532121819bcc2e))
+* **ci:** update tar override to ^8.2.3 and resolve npm audit vulnerabilities in ci-tools ([4788b75](https://github.com/JongHyun070105/how-about-this/commit/4788b75fe6c477923c6a5911f600e47d20fbbcd4))
+* core startup/Crashlytics hardening, data/parser resilience, UI navigation fixes, and Worker streaming decode ([4ff51f7](https://github.com/JongHyun070105/how-about-this/commit/4ff51f72233b86e8142bdb83e81c6b20ab0aa121))
+* **core:** harden ErrorWidget layout, filter cached recommendations, and bound NetworkUtils probes ([578da78](https://github.com/JongHyun070105/how-about-this/commit/578da78aa97685738f7b2d65e9266a7ba93b0238))
+* **core:** prevent Firebase duplicate-app retry crash, pre-init Crashlytics crash, and broken iOS store link ([2921445](https://github.com/JongHyun070105/how-about-this/commit/292144568b1e7b20e2c1e8500d7980571714fc72))
+* **core:** type runBoundedStartupTasks callbacks as Future&lt;void&gt; Function() ([e3a77fc](https://github.com/JongHyun070105/how-about-this/commit/e3a77fcd4392132d820b77802db6fee858d740d8))
+* **data:** harden ErrorHandler, recommendation cache fallback, and GeminiResponseParser ([804c6f1](https://github.com/JongHyun070105/how-about-this/commit/804c6f1ef04f36309fb17c5cc898b103dce04462))
+* **flow:** prevent offline SplashScreen false security block and preserve ApiException in image validation ([3155a19](https://github.com/JongHyun070105/how-about-this/commit/3155a19d589f536c6b8a26e049ca83d9eea58e22))
+* harden AdService/RemoteConfig/SplashScreen/Worker I/O, keep Android notification icon, and fix dark-mode contrast ([ee90ecd](https://github.com/JongHyun070105/how-about-this/commit/ee90ecd4015639db968a17b7f2338ebbeba00235))
+* harden Auth/Attestation/Config/Storage/Time/Quota services, fix modal races, dark-mode contrast, and layout overflows ([24a52e7](https://github.com/JongHyun070105/how-about-this/commit/24a52e7430b5c6958779148aff4978b62ccf75b8))
+* harden auth/proxy errors, location & dialog flows, release logging, Worker JWKS, and deps ([3d4958f](https://github.com/JongHyun070105/how-about-this/commit/3d4958fdb35c9fa65bb492aca96ec2d14a0e639b))
+* harden screens, a11y contrast/targets, Config/Usage services, and migrate notifications v20 ([df48c9a](https://github.com/JongHyun070105/how-about-this/commit/df48c9a429cc3998abb7afb25f7067cefeac7108))
+* harden storage, services, caching, and UI/a11y reliability ([399902c](https://github.com/JongHyun070105/how-about-this/commit/399902c48f681d29ac06dd09c87e6f87591200af))
+* **location:** map LocationException to noLocation, guard permission dialog re-entry, and fix EditReviewDialog/SettingsSheet overflow ([4cf03a9](https://github.com/JongHyun070105/how-about-this/commit/4cf03a9b9d2d6c51c7db6eff7baf8f344cd1ae2e))
+* **screens:** prevent Onboarding/SecurityBlock overflow and block Back dismissal on Splash error dialogs ([3661548](https://github.com/JongHyun070105/how-about-this/commit/3661548fc4443f7ab43b7b6bea4abd24f2e5deb1))
+* **security:** suppress release logcat stack leaks, redact JSON secrets, and bound Splash startup ([3b41936](https://github.com/JongHyun070105/how-about-this/commit/3b41936e07dad06526d483067a3ce4752bb239ad))
+* **services:** add ConfigService failure backoff and defer UsageTrackingService cache mutations ([e685490](https://github.com/JongHyun070105/how-about-this/commit/e685490143524c49c009c9edf79dfec56af36a08))
+* **services:** prevent storage read-error wipes, sleep-stale TTLs, offline quota bypass, and harden ApiProxyService and DeliveryAppLauncher ([92f9772](https://github.com/JongHyun070105/how-about-this/commit/92f9772d4d9ea5859be5e0a13029b276f848c670))
+* **services:** recover AdService on show error, guard RemoteConfigService pre-init, and count only liked category stats ([87006c4](https://github.com/JongHyun070105/how-about-this/commit/87006c41faf1e2ef735c00d7f76579f3470c82f4))
+* **services:** serialize notification/review operations and guard WeatherViewModel refresh races ([dadf0aa](https://github.com/JongHyun070105/how-about-this/commit/dadf0aa2a9df45f447a6e1e02ab946fb7b5d9416))
+* **storage:** guard ReviewHistoryNotifier against load-failure wipe and defer UserPreferenceService cache updates ([62c0bff](https://github.com/JongHyun070105/how-about-this/commit/62c0bff77b3218f091bfc52d8e496ae85fb7a944))
+* **ui:** fix dark-mode and pastel foreground contrast across buttons, cards, charts, and security block screen ([84d88bf](https://github.com/JongHyun070105/how-about-this/commit/84d88bf61a6d9afa485584b83ecd924b57bf12bb))
+* **ui:** fix SettingsSheet modal feedback, NotificationTile dark switch contrast, and RecommendationDialogButtons error handling ([830cf84](https://github.com/JongHyun070105/how-about-this/commit/830cf840084d5a97cf1f8becad526aef6a95fea4))
+* **ui:** guard TodayRecommendation modal flow, surface AI labeling errors, and fix dark contrast and overflows ([c4a3bf0](https://github.com/JongHyun070105/how-about-this/commit/c4a3bf08fe61bc3ad9afbbbd71aa932063553265))
+* **ui:** hide loading overlay behind dialog, bound PieChart/DeliveryAppOptionList layouts, and harden AnimatedLoadingIndicator ([f1af043](https://github.com/JongHyun070105/how-about-this/commit/f1af0433e193a4478d5b470edb63fd3fca8515a7))
+* **ui:** improve RestaurantSearchScreen resume/stale state, ReviewSelectionScreen back navigation, and OnboardingScreen theming ([da19391](https://github.com/JongHyun070105/how-about-this/commit/da19391903468cc8fe987a92e2f46cb7f7f4d842))
+* **worker:** bypass edge cache on forced JWKS refresh and preserve 504 timeout handling on Gemini body read ([5ae835f](https://github.com/JongHyun070105/how-about-this/commit/5ae835f86cc8dd0ad86e45375f1a56983e6c019c))
+* **worker:** bypass edge-cached App Check JWKS on key rotation and add dev wrangler bindings ([c37a252](https://github.com/JongHyun070105/how-about-this/commit/c37a2522f3d670e7d6e42d091e046e50983fd87b))
+* **worker:** remove cross-request JWKS I/O sharing, fail-closed App Check default, stream GeminiProxyV2, and surface JWT config errors ([8cccac4](https://github.com/JongHyun070105/how-about-this/commit/8cccac4cf256c214a42e71fd9e9db678e1d845d7))
+
+
+### Performance Improvements
+
+* **worker:** eliminate duplicate 6MB JSON parse and base64 regex validation in GeminiProxyV2 ([313c3f6](https://github.com/JongHyun070105/how-about-this/commit/313c3f628ac48a9d6bbabf5886ad31f7455d9274))
+* **worker:** stream-decode JSON in readJsonWithLimit, short-circuit base64 length check, and tighten deviceId validation ([9528ce8](https://github.com/JongHyun070105/how-about-this/commit/9528ce8973ed8c9a10a9a7487795c26c80c60424))
+
 ## [1.16.0](https://github.com/JongHyun070105/how-about-this/compare/v1.15.0...v1.16.0) (2026-12-22)
 
 
